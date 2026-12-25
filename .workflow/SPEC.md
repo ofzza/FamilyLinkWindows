@@ -58,9 +58,9 @@ Built for one family's own PCs first, with simple setup from the command line an
 - **A change by Google can lock every PC.** If the rules can no longer be read, signing in again does not help. Until the application is updated, the parent has to keep extending the grace period, or set it to unlimited.
 - **Browser in a background service.** Reading with an invisible browser works in a normal user session. It has not been tried from a Windows service under a separate account. Taken by part 1 of the plan.
 - **Schedules look active when they are off.** Google lists a device's bedtime and school time as on even after they are switched off. Only a change for today, or else the weekly switch, decides.
-- **The child's app can be ended.** It runs as the child, who can end it. The service has to notice that, and must be able to lock the session without it.
+- **The child's app can be ended.** It runs as the child, who can end it. The service has to notice that, and must be able to lock the session without it. Taken by part 2 of the plan.
 - **The PIN can be seen.** It is typed in the child's session, where a determined child could record it or fake the dialog. So it only grants extra time, never access to settings, and should not be a PIN used elsewhere.
-- **Starting an app in the child's session needs high privileges**, and so may locking it. A browser should not run with those, so the two have to be kept apart.
+- **Starting an app in the child's session needs high privileges**, and so may locking it. A browser should not run with those, so the two have to be kept apart. Taken by part 2 of the plan.
 - **Late usage data.** Settings arrive within seconds, but app usage was seen 20 to 41 minutes late, and the device's own total stood still for over 40 minutes. This limits how exact shared app time can be.
 - **The followed device can disappear.** If the PC follows an unused device, Google may drop it, or a parent may remove it.
 - **Unverified rules.** Bonus time and an active daily limit follow other projects' findings and have not been checked against a real account.

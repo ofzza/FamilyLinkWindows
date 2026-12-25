@@ -10,16 +10,16 @@ Each part tests an assumption or gives something usable, and the riskiest assump
 
 ## Outline
 
-| #   | Part                                                                                                                   | What it proves or gives                                                      | State    |
-| --- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | -------- |
-| 1   | [Spike: hidden browser in a service](#part-1-spike-hidden-browser-in-a-service)                                        | The design works at all                                                      | Approved |
-| 2   | Lock from a service: lock a chosen account's session, lock it again after a sign-in, start a program in its session    | The PC can be controlled as specified                                        | Outline  |
-| 3   | `DotNetSelfManagedService`: service or command line, install, uninstall, start, stop, restart, status                  | A reusable base for the service                                              | Outline  |
-| 4   | Service in dry run: configurable account, child and device, read rules, saved for offline use, log of what it would do | First real version, safe to leave running                                    | Outline  |
-| 5   | Locking for the parent's locks, downtime and school time, with warnings, the grace period and the child's app          | First usable version                                                         | Outline  |
-| 6   | Parent's app: state, settings, Google sign-in, extending the grace period                                              | Settings without editing files                                               | Outline  |
-| 7   | Time on the PC, daily limit and bonus time                                                                             | The daily limit works                                                        | Outline  |
-| 8   | Ask a parent, with a PIN                                                                                               | A parent can grant time and extend the grace period from the child's session | Outline  |
+| #   | Part                                                                                                                                                            | What it proves or gives                                                      | State    |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | -------- |
+| 1   | [Spike: hidden browser in a service](#part-1-spike-hidden-browser-in-a-service)                                                                                 | The design works at all                                                      | Testing  |
+| 2   | [Spike: lock from a service](#part-2-spike-lock-from-a-service): lock a chosen account's session, lock it again after a sign-in, start a program in its session | The PC can be controlled as specified                                        | Approved |
+| 3   | `DotNetSelfManagedService`: service or command line, install, uninstall, start, stop, restart, status                                                           | A reusable base for the service                                              | Outline  |
+| 4   | Service in dry run: configurable account, child and device, read rules, saved for offline use, log of what it would do                                          | First real version, safe to leave running                                    | Outline  |
+| 5   | Locking for the parent's locks, downtime and school time, with warnings, the grace period and the child's app                                                   | First usable version                                                         | Outline  |
+| 6   | Parent's app: state, settings, Google sign-in, extending the grace period                                                                                       | Settings without editing files                                               | Outline  |
+| 7   | Time on the PC, daily limit and bonus time                                                                                                                      | The daily limit works                                                        | Outline  |
+| 8   | Ask a parent, with a PIN                                                                                                                                        | A parent can grant time and extend the grace period from the child's session | Outline  |
 
 Until part 6, settings are in a file, and the Google sign-in is started from the command line. Until part 8, only an administrator can extend the grace period, so locking stays off by default until then.
 
@@ -37,7 +37,7 @@ Until part 6, settings are in a file, and the Google sign-in is started from the
 
 **Account:** a separate local Windows user made for the service, "the service user" below. Rejected: the account Windows creates for each service, as showing the sign-in window as that account needs a fragile workaround.
 
-**Where:** in a throwaway Windows 11 virtual machine, so that the parent's own PC gets no extra users or services. Recommended: Hyper-V, with a virtual TPM. Windows Sandbox would do for questions 1, 2, 3 and 5, but it loses everything when it is closed, which makes question 4 hard to test.
+**Where:** in a throwaway Windows 11 virtual machine, so that the parent's own PC gets no extra users or services. It runs in Hyper-V, with a virtual TPM. Rejected: Windows Sandbox, as it loses everything when it is closed, which makes question 4 hard to test.
 
 **Steps**
 
@@ -62,12 +62,70 @@ Until part 6, settings are in a file, and the Google sign-in is started from the
 
 **Documentation and tests:** none in the repository, as nothing in it changes. The results are recorded here.
 
+**Findings so far**
+
+- Questions 1 to 3: yes, on 2026-12-25 in the virtual machine. Edge starts hidden in the service (Windows session 0) under the limited user, a parent can sign in to Google in a visible window that uses its profile, and the service then reads Family Link. Questions 4 and 5 are open.
+- Question 4, first part: yes. 46 reads in a row worked over 3 hours and 46 minutes, without a gap or an error, so the hidden browser renews the sign-in past the 2-hour mark. It also passed a restart of Windows: the service came back by itself after 18 seconds, still signed in. A night is still to be tested.
+- Windows keeps a user's files open for a while after its last program has ended. Removing the service user has to wait for that, or finish after a restart.
+- Resetting a Windows user's password makes everything its browser profile had encrypted unreadable. So every sign-in starts with a fresh profile, and nothing may reset the password between sign-ins.
+
 **Open points**
 
 - [x] The kind of account the service uses: a separate local user.
-- [ ] Hyper-V virtual machine or Windows Sandbox.
-- [ ] A new package, only for the spike: Microsoft's `Microsoft.Extensions.Hosting.WindowsServices`, to run as a service. Asked for separately.
+- [x] Hyper-V virtual machine or Windows Sandbox: Hyper-V.
+- [x] A new package, only for the spike: Microsoft's `Microsoft.Extensions.Hosting.WindowsServices`, to run as a service. Approved.
 - [ ] Pitfalls taken from the specification: "Browser in a background service", "Unknown life of the sign-in", "The sign-in is tied to the browser and the PC".
+
+## Part 2: Spike: lock from a service
+
+**Status:** approved on 2026-12-25.
+
+**Goal:** find out whether a service can lock a chosen account's session, keep it locked, and run a program in it. Serves must-haves 9 and 18 of the specification.
+
+**Questions to answer**
+
+1. Can the service lock the child's session while the child is using it, and do open programs survive?
+2. When the child signs back in too early, how quickly does it lock again, and what does the child see meanwhile?
+3. Can the service start a program in the child's session at sign-in, and again when the child ends it? Can that program show a warning?
+4. Do other accounts stay untouched, and can a parent sign in while the child is locked out?
+5. Is a standard user unable to stop the service or change its files?
+
+**Two ways to lock, both tested**
+
+- **From outside:** the service disconnects the session, which shows the Windows sign-in screen. Nothing has to run as the child.
+- **From inside:** the service starts Windows' own lock command in the child's session, the same as pressing Win+L.
+
+Recommended to begin with: from outside, as the child has nothing to interfere with. The test decides.
+
+**Steps**
+
+1. Build a small service in `./.workflow/.temp/spike-lock-service/`. It runs with Windows' highest service rights (`LocalSystem`), checks the sessions every second, and logs what it does and how long it takes. It does not use Family Link or a browser.
+2. The same program, started by the service in the child's session, shows a small window with the time left.
+3. Write scripts, to be read and then run by hand in an administrator window:
+   - `install.ps1 -Child <account>` registers the service for one account, and refuses an administrator account;
+   - `lock.ps1 -Minutes 3 -Method Outside` locks that account for a few minutes, 30 at most, after a one-minute warning;
+   - `unlock.ps1` ends it early, `status.ps1` shows the log, and `remove.ps1` removes everything.
+4. Run it in the virtual machine, following a checklist, with the `Child` account and a second administrator session.
+5. Write the answers here, revise the outline, run `remove.ps1` and delete the folder.
+
+**Safety:** as in part 1, the scripts refuse to run outside a virtual machine. A lock always ends by itself, never applies to an administrator, and is forgotten when the service restarts.
+
+**Changes to the virtual machine:** one service, one folder in `Program Files` and one in `ProgramData`.
+
+**Works when** questions 1 to 5 are answered with yes, and an early sign-in is locked again within about 2 seconds.
+
+**If it does not work**
+
+- Locking is too slow or can be avoided: use the other way to lock, or sign the child out as a last resort, which means going back to the specification.
+- No program can be started in the child's session: use a scheduled task at sign-in, and Windows' own message box for warnings.
+
+**Documentation and tests:** none in the repository, as nothing in it changes. The results are recorded here.
+
+**Open points**
+
+- [x] The package approved for part 1, `Microsoft.Extensions.Hosting.WindowsServices`, is needed here too. Approved.
+- [ ] Pitfalls taken from the specification: "The child's app can be ended", "Starting an app in the child's session needs high privileges".
+- [ ] Hyper-V's enhanced session is a remote connection, where disconnecting behaves differently from a real PC. The checklist has to use the basic session.
 
 ## Known open issues
 
