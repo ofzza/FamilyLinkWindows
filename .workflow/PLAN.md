@@ -10,16 +10,16 @@ Each part tests an assumption or gives something usable, and the riskiest assump
 
 ## Outline
 
-| #   | Part                                                                                                                                                            | What it proves or gives                                                      | State   |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ------- |
-| 1   | [Spike: hidden browser in a service](#part-1-spike-hidden-browser-in-a-service)                                                                                 | The design works at all                                                      | Testing |
-| 2   | [Spike: lock from a service](#part-2-spike-lock-from-a-service): lock a chosen account's session, lock it again after a sign-in, start a program in its session | The PC can be controlled as specified                                        | Done    |
-| 3   | `DotNetSelfManagedService`: service or command line, install, uninstall, start, stop, restart, status                                                           | A reusable base for the service                                              | Outline |
-| 4   | Service in dry run: configurable account, child and device, read rules, saved for offline use, log of what it would do                                          | First real version, safe to leave running                                    | Outline |
-| 5   | Locking for the parent's locks, downtime and school time, with warnings, the grace period and the child's app                                                   | First usable version                                                         | Outline |
-| 6   | Parent's app: state, settings, Google sign-in, extending the grace period                                                                                       | Settings without editing files                                               | Outline |
-| 7   | Time on the PC, daily limit and bonus time                                                                                                                      | The daily limit works                                                        | Outline |
-| 8   | Ask a parent, with a PIN                                                                                                                                        | A parent can grant time and extend the grace period from the child's session | Outline |
+| #   | Part                                                                                                                                                            | What it proves or gives                                                      | State    |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | -------- |
+| 1   | [Spike: hidden browser in a service](#part-1-spike-hidden-browser-in-a-service)                                                                                 | The design works at all                                                      | Testing  |
+| 2   | [Spike: lock from a service](#part-2-spike-lock-from-a-service): lock a chosen account's session, lock it again after a sign-in, start a program in its session | The PC can be controlled as specified                                        | Done     |
+| 3   | [`DotNetSelfManagedService`](#part-3-dotnetselfmanagedservice): service or command line, install, uninstall, start, stop, restart, status                       | A reusable base for the service                                              | Approved |
+| 4   | Service in dry run: configurable account, child and device, read rules, saved for offline use, log of what it would do                                          | First real version, safe to leave running                                    | Outline  |
+| 5   | Locking for the parent's locks, downtime and school time, with warnings, the grace period and the child's app                                                   | First usable version                                                         | Outline  |
+| 6   | Parent's app: state, settings, Google sign-in, extending the grace period                                                                                       | Settings without editing files                                               | Outline  |
+| 7   | Time on the PC, daily limit and bonus time                                                                                                                      | The daily limit works                                                        | Outline  |
+| 8   | Ask a parent, with a PIN                                                                                                                                        | A parent can grant time and extend the grace period from the child's session | Outline  |
 
 Until part 6, settings are in a file, and the Google sign-in is started from the command line. Until part 8, only an administrator can extend the grace period, so locking stays off by default until then.
 
@@ -145,6 +145,60 @@ All five questions are answered with yes, on 2026-12-26 in the virtual machine.
 - [x] Which way to lock: from outside, as nothing runs as the child that they could block. Rejected: from inside, although it is about 0.4 seconds faster, and trying both in turn.
 - [ ] For part 5: programs keep running while the session is locked. Does the sound of a video or game keep playing?
 - [x] Hyper-V's enhanced session is a remote connection, where disconnecting behaves differently from a real PC. The checklist has to use the basic session.
+
+## Part 3: `DotNetSelfManagedService`
+
+**Status:** the three steps, and step 3.1, were approved on 2026-12-26.
+
+**Goal:** a small library that lets one program run as a Windows service or from the command line, and manage itself as a service. It knows nothing about Family Link. Serves must-haves 14 to 17 of the specification.
+
+It is built in three steps, each planned, built and tested before the next:
+
+| Step | Gives                                                                                                             | State    |
+| ---- | ----------------------------------------------------------------------------------------------------------------- | -------- |
+| 3.1  | One program, as a service or from the command line, with install, uninstall, start, stop, restart and status      | Approved |
+| 3.2  | Asks for administrator approval, copies itself to `Program Files`, updates an installed version, never runs twice | Outline  |
+| 3.3  | Several services in one program, and a service that runs as its own limited user                                  | Outline  |
+
+### Step 3.1: one self-managed service
+
+**Repository:** `../DotNetSelfManagedService`, created with the `ig-repo` skill from the .NET template, like this one. It holds the library, its tests, and a small example program.
+
+**How a program uses it** (a sketch, the names may still change)
+
+```csharp
+return await SelfManagedService.RunAsync(args, new()
+{
+  Name = "example",
+  DisplayName = "Example service",
+  Description = "Shows how a self-managed service works.",
+}, builder => builder.Services.AddHostedService<Worker>());
+```
+
+**Behaviour**
+
+- Started by Windows as a service, or by hand without a management flag: runs the program's work. Ctrl+C ends it when run by hand.
+- `--install`, `--uninstall`, `--start`, `--stop`, `--restart`, `--status`: does only that, says what happened, and ends. The exit code is 0 when it worked, and not 0 when it failed.
+- `--install` starts the service with Windows from then on, and right away. `--uninstall` stops it first.
+- Two management flags at once are refused.
+- Without administrator rights, changing anything fails with a clear message. Asking for approval comes in step 3.2.
+- On anything but Windows, running by hand works, and the management flags say that the system is not supported yet.
+
+**Design**
+
+- Targets plain `net10.0`. The code that decides what to do is separate from the code that talks to Windows, which sits behind one internal interface.
+- The decisions are tested automatically on every system, with a stand-in for Windows.
+- The Windows code is tested by installing, starting, stopping and removing a real service. Those tests are skipped unless they are switched on, so that they never run on a developer's PC by accident. They run in the virtual machine, and later in CI.
+
+**Works when** the example program can be installed, restarted with Windows, stopped, started and removed in the virtual machine, using only its own flags.
+
+**Documentation and tests:** a README with the example and all flags, the tests above, and the Glossary terms the library introduces.
+
+**Decisions**
+
+- **Creating and removing services:** by calling Windows directly. Rejected: `sc.exe`, as its errors are text in the PC's language, and a service user's password would show on its command line.
+- **A program's own arguments given with `--install`:** kept, and passed to the service each time it starts. The README warns against putting secrets there. Rejected: refusing them.
+- **Dependency:** the library is built on `Microsoft.Extensions.Hosting.WindowsServices`.
 
 ## Known open issues
 
