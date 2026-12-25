@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FamilyLink.Core/FamilyLink.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FamilyLink.Core.Tests/FamilyLink.Core.Tests.csproj" />
+  </Folder>
+</Solution>
