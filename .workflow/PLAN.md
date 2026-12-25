@@ -10,16 +10,16 @@ Each part tests an assumption or gives something usable, and the riskiest assump
 
 ## Outline
 
-| #   | Part                                                                                                                                                            | What it proves or gives                                                      | State    |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | -------- |
-| 1   | [Spike: hidden browser in a service](#part-1-spike-hidden-browser-in-a-service)                                                                                 | The design works at all                                                      | Testing  |
-| 2   | [Spike: lock from a service](#part-2-spike-lock-from-a-service): lock a chosen account's session, lock it again after a sign-in, start a program in its session | The PC can be controlled as specified                                        | Approved |
-| 3   | `DotNetSelfManagedService`: service or command line, install, uninstall, start, stop, restart, status                                                           | A reusable base for the service                                              | Outline  |
-| 4   | Service in dry run: configurable account, child and device, read rules, saved for offline use, log of what it would do                                          | First real version, safe to leave running                                    | Outline  |
-| 5   | Locking for the parent's locks, downtime and school time, with warnings, the grace period and the child's app                                                   | First usable version                                                         | Outline  |
-| 6   | Parent's app: state, settings, Google sign-in, extending the grace period                                                                                       | Settings without editing files                                               | Outline  |
-| 7   | Time on the PC, daily limit and bonus time                                                                                                                      | The daily limit works                                                        | Outline  |
-| 8   | Ask a parent, with a PIN                                                                                                                                        | A parent can grant time and extend the grace period from the child's session | Outline  |
+| #   | Part                                                                                                                                                            | What it proves or gives                                                      | State   |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ------- |
+| 1   | [Spike: hidden browser in a service](#part-1-spike-hidden-browser-in-a-service)                                                                                 | The design works at all                                                      | Testing |
+| 2   | [Spike: lock from a service](#part-2-spike-lock-from-a-service): lock a chosen account's session, lock it again after a sign-in, start a program in its session | The PC can be controlled as specified                                        | Done    |
+| 3   | `DotNetSelfManagedService`: service or command line, install, uninstall, start, stop, restart, status                                                           | A reusable base for the service                                              | Outline |
+| 4   | Service in dry run: configurable account, child and device, read rules, saved for offline use, log of what it would do                                          | First real version, safe to leave running                                    | Outline |
+| 5   | Locking for the parent's locks, downtime and school time, with warnings, the grace period and the child's app                                                   | First usable version                                                         | Outline |
+| 6   | Parent's app: state, settings, Google sign-in, extending the grace period                                                                                       | Settings without editing files                                               | Outline |
+| 7   | Time on the PC, daily limit and bonus time                                                                                                                      | The daily limit works                                                        | Outline |
+| 8   | Ask a parent, with a PIN                                                                                                                                        | A parent can grant time and extend the grace period from the child's session | Outline |
 
 Until part 6, settings are in a file, and the Google sign-in is started from the command line. Until part 8, only an administrator can extend the grace period, so locking stays off by default until then.
 
@@ -64,8 +64,9 @@ Until part 6, settings are in a file, and the Google sign-in is started from the
 
 **Findings so far**
 
-- Questions 1 to 3: yes, on 2026-12-25 in the virtual machine. Edge starts hidden in the service (Windows session 0) under the limited user, a parent can sign in to Google in a visible window that uses its profile, and the service then reads Family Link. Questions 4 and 5 are open.
-- Question 4, first part: yes. 46 reads in a row worked over 3 hours and 46 minutes, without a gap or an error, so the hidden browser renews the sign-in past the 2-hour mark. It also passed a restart of Windows: the service came back by itself after 18 seconds, still signed in. A night is still to be tested.
+- Questions 1 to 3: yes, on 2026-12-25 in the virtual machine. Edge starts hidden in the service (Windows session 0) under the limited user, a parent can sign in to Google in a visible window that uses its profile, and the service then reads Family Link.
+- Question 4, first part: yes. 46 reads in a row worked over 3 hours and 46 minutes, without a gap or an error, so the hidden browser renews the sign-in past the 2-hour mark. It also passed a restart of Windows: the service came back by itself after 18 seconds, still signed in. After more than 5 hours and 65 reads there was still no error. A night is still to be tested.
+- Question 5: yes. A standard user could not open the data folder, change the program, or stop the service or its process. The service user is not offered on the sign-in screen.
 - Windows keeps a user's files open for a while after its last program has ended. Removing the service user has to wait for that, or finish after a restart.
 - Resetting a Windows user's password makes everything its browser profile had encrypted unreadable. So every sign-in starts with a fresh profile, and nothing may reset the password between sign-ins.
 
@@ -78,7 +79,7 @@ Until part 6, settings are in a file, and the Google sign-in is started from the
 
 ## Part 2: Spike: lock from a service
 
-**Status:** approved on 2026-12-25.
+**Status:** done on 2026-12-26. The test programs of parts 1 and 2 are kept until the application has taken over their code.
 
 **Goal:** find out whether a service can lock a chosen account's session, keep it locked, and run a program in it. Serves must-haves 9 and 18 of the specification.
 
@@ -121,11 +122,29 @@ Recommended to begin with: from outside, as the child has nothing to interfere w
 
 **Documentation and tests:** none in the repository, as nothing in it changes. The results are recorded here.
 
+**Findings**
+
+All five questions are answered with yes, on 2026-12-26 in the virtual machine.
+
+| Way to lock | Locks after an early sign-in | On average | Slowest |
+| ----------- | ---------------------------- | ---------- | ------- |
+| Outside     | 12                           | 0.8 s      | 1.1 s   |
+| Inside      | 9                            | 0.4 s      | 0.7 s   |
+
+- Every early sign-in was locked again, with one attempt. The child sees the desktop as they left it for less than about a second. Open programs survive.
+- When the lock ended, the child could sign in and stay. The parent could sign in all the time.
+- To the person at the PC, both ways look the same.
+- The window started by itself in the child's session, and came back 1 to 3 seconds after it was closed.
+- The child could not stop the service or its process, or change its files.
+- The older Windows function to list sessions, `WTSEnumerateSessions`, was refused to a standard user, while `WTSEnumerateSessionsEx` worked.
+
 **Open points**
 
 - [x] The package approved for part 1, `Microsoft.Extensions.Hosting.WindowsServices`, is needed here too. Approved.
-- [ ] Pitfalls taken from the specification: "The child's app can be ended", "Starting an app in the child's session needs high privileges".
-- [ ] Hyper-V's enhanced session is a remote connection, where disconnecting behaves differently from a real PC. The checklist has to use the basic session.
+- [x] Pitfalls taken from the specification: "The child's app can be ended" (the service starts it again, and locks without it), "Starting an app in the child's session needs high privileges" (works from a service that runs as `LocalSystem`).
+- [x] Which way to lock: from outside, as nothing runs as the child that they could block. Rejected: from inside, although it is about 0.4 seconds faster, and trying both in turn.
+- [ ] For part 5: programs keep running while the session is locked. Does the sound of a video or game keep playing?
+- [x] Hyper-V's enhanced session is a remote connection, where disconnecting behaves differently from a real PC. The checklist has to use the basic session.
 
 ## Known open issues
 
