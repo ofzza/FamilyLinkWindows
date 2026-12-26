@@ -2,7 +2,7 @@
 
 ## Next session: start here
 
-Implementation stage. We plan, implement and test one part at a time. Parts 1 and 2, the spikes on the hidden browser and on locking, are done. Part 3, the reusable service, is built in its own repository, `../DotNetSelfManagedService`, whose `.workflow/STATE.md` says where that work stopped. Its step 3.1 is done. Next step: build step 3.4 (instances), then step 3.2.
+Implementation stage. We plan, implement and test one part at a time. Parts 1 and 2, the spikes on the hidden browser and on locking, are done. Part 3, the reusable service, is built in its own repository, `../DotNetSelfManagedService`, whose `.workflow/STATE.md` says where that work stopped. Its steps 3.1, 3.4 and 3.2 are done. Next step: plan step 3.3.
 
 ## Open questions
 
@@ -28,3 +28,5 @@ Nothing.
 - 2026-12-26: part 1 done, its results approved: "Approve and commit". The sign-in lasted a night and two restarts.
 - 2026-12-26: step 3.1 done, and tested in the virtual machine.
 - 2026-12-26: step 3.4 (instances) added to the plan, before step 3.2: "Approve and commit".
+- 2026-12-26: step 3.4 done, and tested in the virtual machine.
+- 2026-12-26: step 3.2 done, and tested in the virtual machine.
