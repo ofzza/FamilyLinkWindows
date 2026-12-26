@@ -19,7 +19,7 @@ Concrete triggers:
 | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | changes behaviour or code                                            | the tests covering it                                                                                                         |
 | adds, removes or changes public API                                  | that project's README, and any example that demonstrates it                                                                   |
-| adds, removes or renames a file, directory or project                | that project's README layout, [Layout](#layout) below, the `README.md` path table, and `WindowsFamilyLink.slnx` for a project |
+| adds, removes or renames a file, directory or project                | that project's README layout, [Layout](#layout) below, the `README.md` path table, and `FamilyLinkWindows.slnx` for a project |
 | changes a build or test command, the CI workflow, the TFM or the SDK | [Commands](#commands) / [Continuous integration](#continuous-integration) below, and `# Development` in `README.md`           |
 | introduces, renames or retires a concept or term                     | the glossary in `CONTRIBUTE.md`, and every identifier, comment and document using the term                                    |
 | changes the branching model or contribution workflow                 | [WORKFLOW.custom.md](./WORKFLOW.custom.md), and `CONTRIBUTE.md`                                                               |
@@ -41,7 +41,7 @@ See [WORKFLOW.custom.md](./WORKFLOW.custom.md).
 ## Layout
 
 ```
-WindowsFamilyLink.slnx     Solution (slnx format): /src/, /tests/ solution folders
+FamilyLinkWindows.slnx     Solution (slnx format): /src/, /tests/ solution folders
 global.json                Selects the test runner that xUnit v3 needs
 src/                       Library and application projects, one directory per project
 tests/                     Test projects, one per tested project (<Project>.Tests)
@@ -55,12 +55,12 @@ WORKFLOW.custom.md         This project's own workflow rules: branching and comm
 CONTRIBUTE.md              Contributor guide: reporting issues, workflow, branching, architecture and glossary
 ```
 
-Each new project gets its own directory under `src/` or `tests/`, named after the project (`src/<Project>/<Project>.csproj`), is registered in the matching solution folder of `WindowsFamilyLink.slnx`, and gets its own `README.md`. Keep the file-level layout in that README rather than in this tree.
+Each new project gets its own directory under `src/` or `tests/`, named after the project (`src/<Project>/<Project>.csproj`), is registered in the matching solution folder of `FamilyLinkWindows.slnx`, and gets its own `README.md`. Keep the file-level layout in that README rather than in this tree.
 
 ## Commands
 
-- `dotnet build WindowsFamilyLink.slnx`: builds everything.
-- `dotnet test --solution WindowsFamilyLink.slnx`: runs every test project. A single project: `dotnet test --project tests/<Project>.Tests`.
+- `dotnet build FamilyLinkWindows.slnx`: builds everything.
+- `dotnet test --solution FamilyLinkWindows.slnx`: runs every test project. A single project: `dotnet test --project tests/<Project>.Tests`.
 
 ## Testing
 
@@ -85,7 +85,7 @@ There is no `.editorconfig` in this repository. Follow the surrounding code.
 ## Gotchas and known issues
 
 - **Line endings are pinned to LF by `.gitattributes`.** Without it, a Windows checkout (`core.autocrlf=true`, the default on GitHub's Windows runners) converts text files to CRLF, and anything comparing against file contents or multi-line literals behaves differently per platform.
-- **A project not listed in `WindowsFamilyLink.slnx` is invisible to CI.** `dotnet build` and `dotnet test` run against the solution, so add every new project to it (`dotnet sln WindowsFamilyLink.slnx add <path> --solution-folder <src|tests>`).
+- **A project not listed in `FamilyLinkWindows.slnx` is invisible to CI.** `dotnet build` and `dotnet test` run against the solution, so add every new project to it (`dotnet sln FamilyLinkWindows.slnx add <path> --solution-folder <src|tests>`).
 - **xUnit v3 needs the Microsoft.Testing.Platform runner**, which `global.json` selects. Without it, `dotnet test` fails on the .NET 10 SDK. With it, the solution is passed as `--solution <path>`, not as a bare argument.
 - **Family Link keeps listing schedules as on after they are switched off.** `appliedTimeLimits` shows a device's bedtime and school time even then. Only a change for today, or else the weekly switch, says whether one applies.
 - **App usage arrives late.** Settings and locks show up within seconds, but per-app usage has been seen to lag by about 40 minutes.
@@ -95,7 +95,7 @@ There is no `.editorconfig` in this repository. Follow the surrounding code.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every pull request targeting `master` or `develop`, and on every push to either. It runs on an `[ubuntu-latest, windows-latest]` matrix with `fail-fast: false`. Steps: `dotnet restore WindowsFamilyLink.slnx` → `dotnet build -c Release --no-restore` → `dotnet test --solution WindowsFamilyLink.slnx -c Release --no-build`. In-progress runs are cancelled only for pull requests, never for `master`.
+`.github/workflows/ci.yml` runs on every pull request targeting `master` or `develop`, and on every push to either. It runs on an `[ubuntu-latest, windows-latest]` matrix with `fail-fast: false`. Steps: `dotnet restore FamilyLinkWindows.slnx` → `dotnet build -c Release --no-restore` → `dotnet test --solution FamilyLinkWindows.slnx -c Release --no-build`. In-progress runs are cancelled only for pull requests, never for `master`.
 
 `.github/dependabot.yml` opens weekly NuGet and github-actions updates against `develop`. All NuGet updates are grouped into one pull request.
 

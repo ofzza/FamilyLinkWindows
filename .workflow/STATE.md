@@ -2,7 +2,7 @@
 
 ## Next session: start here
 
-Implementation stage. We plan, implement and test one part at a time. Parts 1 and 2, the spikes on the hidden browser and on locking, are done. So is part 3, the reusable service, in its own repository, `../DotNetSelfManagedService`. Next step: plan part 4, the service in dry run, starting with its open points.
+Implementation stage. We plan, implement and test one part at a time. Parts 1 and 2, the spikes on the hidden browser and on locking, are done. So is part 3, the reusable service, in its own repository, `../DotNetSelfManagedService`. Next step: finish the library first, see its `.workflow/STATE.md` (decided on 2026-12-26). Then plan part 4, the service in dry run, starting with its open points.
 
 ## Open questions
 
@@ -35,3 +35,5 @@ Nothing.
 - 2026-12-26: step 3.6 (help) added to the plan, before step 3.5: "Approve and commit".
 - 2026-12-26: step 3.6 (help) done: "Approve and commit".
 - 2026-12-26: step 3.5 (several services) done and tested in the virtual machine, which completes part 3: "Approve and commit".
+- 2026-12-26: the project is renamed from WindowsFamilyLink to FamilyLinkWindows. The directory keeps its old name for now.
+- 2026-12-26: first push of `master` and `develop` to GitHub: "Push both".

@@ -20,14 +20,14 @@ This repository uses two long-lived branches:
 
 Small changes are committed directly to the branch you are working on, usually `develop`. Larger work, or any work you want reviewed, goes in its own feature branch, created from `develop` and named after the work (see [Git Source-Control Work-Flow](https://github.com/ofzza/onboarding/blob/master/CONTRIBUTING/git.md) for branch naming conventions). Once it is pushed, request a merge into `develop` with a pull request. Ideally, accompany such work with its own issue.
 
-Before committing or requesting a merge, make sure `dotnet build WindowsFamilyLink.slnx` and `dotnet test --solution WindowsFamilyLink.slnx` pass locally, and that `README.md`, `CONTRIBUTE.md`, `AGENTS.md` and the affected projects' READMEs reflect the change.
+Before committing or requesting a merge, make sure `dotnet build FamilyLinkWindows.slnx` and `dotnet test --solution FamilyLinkWindows.slnx` pass locally, and that `README.md`, `CONTRIBUTE.md`, `AGENTS.md` and the affected projects' READMEs reflect the change.
 
 ## Architecture and glossary
 
 ### Project structure
 
 ```
-WindowsFamilyLink.slnx  Solution
+FamilyLinkWindows.slnx  Solution
 src/                    Library and application projects
 tests/                  Test projects, one per tested project (<Project>.Tests)
 ```

@@ -10,16 +10,16 @@ Each part tests an assumption or gives something usable, and the riskiest assump
 
 ## Outline
 
-| #   | Part                                                                                                                                                            | What it proves or gives                                                      | State    |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | -------- |
-| 1   | [Spike: hidden browser in a service](#part-1-spike-hidden-browser-in-a-service)                                                                                 | The design works at all                                                      | Done     |
-| 2   | [Spike: lock from a service](#part-2-spike-lock-from-a-service): lock a chosen account's session, lock it again after a sign-in, start a program in its session | The PC can be controlled as specified                                        | Done     |
-| 3   | [`DotNetSelfManagedService`](#part-3-dotnetselfmanagedservice): service or command line, install, uninstall, start, stop, restart, status                       | A reusable base for the service                                              | Done     |
-| 4   | Service in dry run: configurable account, child and device, read rules, saved for offline use, log of what it would do                                          | First real version, safe to leave running                                    | Outline  |
-| 5   | Locking for the parent's locks, downtime and school time, with warnings, the grace period and the child's app                                                   | First usable version                                                         | Outline  |
-| 6   | Parent's app: state, settings, Google sign-in, extending the grace period                                                                                       | Settings without editing files                                               | Outline  |
-| 7   | Time on the PC, daily limit and bonus time                                                                                                                      | The daily limit works                                                        | Outline  |
-| 8   | Ask a parent, with a PIN                                                                                                                                        | A parent can grant time and extend the grace period from the child's session | Outline  |
+| #   | Part                                                                                                                                                            | What it proves or gives                                                      | State   |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ------- |
+| 1   | [Spike: hidden browser in a service](#part-1-spike-hidden-browser-in-a-service)                                                                                 | The design works at all                                                      | Done    |
+| 2   | [Spike: lock from a service](#part-2-spike-lock-from-a-service): lock a chosen account's session, lock it again after a sign-in, start a program in its session | The PC can be controlled as specified                                        | Done    |
+| 3   | [`DotNetSelfManagedService`](#part-3-dotnetselfmanagedservice): service or command line, install, uninstall, start, stop, restart, status                       | A reusable base for the service                                              | Done    |
+| 4   | Service in dry run: configurable account, child and device, read rules, saved for offline use, log of what it would do                                          | First real version, safe to leave running                                    | Outline |
+| 5   | Locking for the parent's locks, downtime and school time, with warnings, the grace period and the child's app                                                   | First usable version                                                         | Outline |
+| 6   | Parent's app: state, settings, Google sign-in, extending the grace period                                                                                       | Settings without editing files                                               | Outline |
+| 7   | Time on the PC, daily limit and bonus time                                                                                                                      | The daily limit works                                                        | Outline |
+| 8   | Ask a parent, with a PIN                                                                                                                                        | A parent can grant time and extend the grace period from the child's session | Outline |
 
 Until part 6, settings are in a file, and the Google sign-in is started from the command line. Until part 8, only an administrator can extend the grace period, so locking stays off by default until then.
 
@@ -157,16 +157,16 @@ All five questions are answered with yes, on 2026-12-26 in the virtual machine.
 
 It is built in six steps, in the order 3.1, 3.4, 3.2, 3.3, 3.6, 3.5, each planned, built and tested before the next:
 
-| Step | Gives                                                                                                             | State   |
-| ---- | ----------------------------------------------------------------------------------------------------------------- | ------- |
-| 3.1  | One program, as a service or from the command line, with install, uninstall, start, stop, restart and status      | Done    |
-| 3.2  | Asks for administrator approval, copies itself to `Program Files`, updates an installed version, never runs twice | Done    |
-| 3.3  | The author chooses the account of a service: full rights, limited, or one that the program provides               | Done    |
-| 3.4  | Several instances of one service, under different names. Built before step 3.2                                    | Done    |
-| 3.5  | Several services in one program, each with its own settings                                                       | Done    |
-| 3.6  | `--help` shows what a program offers. Built before step 3.5                                                       | Done    |
+| Step | Gives                                                                                                             | State |
+| ---- | ----------------------------------------------------------------------------------------------------------------- | ----- |
+| 3.1  | One program, as a service or from the command line, with install, uninstall, start, stop, restart and status      | Done  |
+| 3.2  | Asks for administrator approval, copies itself to `Program Files`, updates an installed version, never runs twice | Done  |
+| 3.3  | The author chooses the account of a service: full rights, limited, or one that the program provides               | Done  |
+| 3.4  | Several instances of one service, under different names. Built before step 3.2                                    | Done  |
+| 3.5  | Several services in one program, each with its own settings                                                       | Done  |
+| 3.6  | `--help` shows what a program offers. Built before step 3.5                                                       | Done  |
 
-Step 3.4 was added on 2026-12-26 for other programs that use the library. WindowsFamilyLink does not need it, and waits for it. The library leaves creating the browser's user, asking for a password and showing the sign-in window to WindowsFamilyLink. From step 3.2 on, the details are in the plan of `../DotNetSelfManagedService`.
+Step 3.4 was added on 2026-12-26 for other programs that use the library. FamilyLinkWindows does not need it, and waits for it. The library leaves creating the browser's user, asking for a password and showing the sign-in window to FamilyLinkWindows. From step 3.2 on, the details are in the plan of `../DotNetSelfManagedService`.
 
 ### Step 3.1: one self-managed service
 
@@ -220,6 +220,10 @@ Not planned yet.
 - [ ] The account that runs the browser, chosen when installing: a new limited user (the default), an existing account, or the parent's own (`self`). An account that does not exist, or a wrong password, makes the installation fail, and never leads to a new user silently. The account's name is shown before its password is asked for, in a window. Only a user that this application created is ever deleted.
 - [ ] Does the hidden browser work in a service that runs as an administrator? Only tested with a limited user. Needs a spike before `self` is offered.
 - [ ] Windows keeps the profile of a service's account in use until the PC is restarted, even after the service is removed. Deleting the user earlier leaves a folder behind that Windows no longer knows about. So `--uninstall` cannot remove the browser's user and its Google sign-in right away. How to finish that after a restart, and what to tell the parent?
+  - Answered on 2026-12-26, details follow with the plan: the Google sign-in is in the application's own folder, and is deleted right away. Windows removes the user by itself after the next restart. `--uninstall` says so, and can be run again to check that it is gone, or to finish it.
+- [ ] Split into steps: 4.1 reading and dry run by hand, 4.2 saved rules and the grace period, 4.3 two services, 4.4 the other accounts. Any order is fine (2026-12-26).
+- [ ] `--setup` signs in, lists the children and their devices, and lets the parent choose by number. It stays as an alternative once the parent's app exists, so that a parent can also act from a remote terminal, such as SSH (2026-12-26). The Google sign-in itself needs a window, so what is possible without one?
+- [ ] The settings hold several Windows accounts from the start, each following its own child and device. Tested with one child for now (2026-12-26).
 
 ## Known open issues
 

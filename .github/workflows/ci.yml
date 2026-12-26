@@ -33,9 +33,9 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      - run: dotnet restore WindowsFamilyLink.slnx
+      - run: dotnet restore FamilyLinkWindows.slnx
 
       # Builds src and tests
-      - run: dotnet build WindowsFamilyLink.slnx -c Release --no-restore
+      - run: dotnet build FamilyLinkWindows.slnx -c Release --no-restore
 
-      - run: dotnet test --solution WindowsFamilyLink.slnx -c Release --no-build
+      - run: dotnet test --solution FamilyLinkWindows.slnx -c Release --no-build
