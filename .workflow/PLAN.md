@@ -12,7 +12,7 @@ Each part tests an assumption or gives something usable, and the riskiest assump
 
 | #   | Part                                                                                                                                                            | What it proves or gives                                                      | State    |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | -------- |
-| 1   | [Spike: hidden browser in a service](#part-1-spike-hidden-browser-in-a-service)                                                                                 | The design works at all                                                      | Testing  |
+| 1   | [Spike: hidden browser in a service](#part-1-spike-hidden-browser-in-a-service)                                                                                 | The design works at all                                                      | Done     |
 | 2   | [Spike: lock from a service](#part-2-spike-lock-from-a-service): lock a chosen account's session, lock it again after a sign-in, start a program in its session | The PC can be controlled as specified                                        | Done     |
 | 3   | [`DotNetSelfManagedService`](#part-3-dotnetselfmanagedservice): service or command line, install, uninstall, start, stop, restart, status                       | A reusable base for the service                                              | Approved |
 | 4   | Service in dry run: configurable account, child and device, read rules, saved for offline use, log of what it would do                                          | First real version, safe to leave running                                    | Outline  |
@@ -24,6 +24,8 @@ Each part tests an assumption or gives something usable, and the riskiest assump
 Until part 6, settings are in a file, and the Google sign-in is started from the command line. Until part 8, only an administrator can extend the grace period, so locking stays off by default until then.
 
 ## Part 1: Spike: hidden browser in a service
+
+**Status:** done on 2026-12-26: all questions are answered with yes. How many weeks a sign-in lasts is still unknown, see the open points.
 
 **Goal:** find out whether a Windows service under its own limited account can read Family Link through a hidden browser, and keep the sign-in alive. Serves must-haves 2, 3 and 21 of the specification.
 
@@ -65,7 +67,7 @@ Until part 6, settings are in a file, and the Google sign-in is started from the
 **Findings so far**
 
 - Questions 1 to 3: yes, on 2026-12-25 in the virtual machine. Edge starts hidden in the service (Windows session 0) under the limited user, a parent can sign in to Google in a visible window that uses its profile, and the service then reads Family Link.
-- Question 4, first part: yes. 46 reads in a row worked over 3 hours and 46 minutes, without a gap or an error, so the hidden browser renews the sign-in past the 2-hour mark. It also passed a restart of Windows: the service came back by itself after 18 seconds, still signed in. After more than 5 hours and 65 reads there was still no error. A night is still to be tested.
+- Question 4, first part: yes. 46 reads in a row worked over 3 hours and 46 minutes, without a gap or an error, so the hidden browser renews the sign-in past the 2-hour mark. It also passed a restart of Windows: the service came back by itself after 18 seconds, still signed in. It then lasted the night: 214 reads over almost 18 hours and two restarts, without an error.
 - Question 5: yes. A standard user could not open the data folder, change the program, or stop the service or its process. The service user is not offered on the sign-in screen.
 - Windows keeps a user's files open for a while after its last program has ended. Removing the service user has to wait for that, or finish after a restart.
 - Resetting a Windows user's password makes everything its browser profile had encrypted unreadable. So every sign-in starts with a fresh profile, and nothing may reset the password between sign-ins.
@@ -75,7 +77,8 @@ Until part 6, settings are in a file, and the Google sign-in is started from the
 - [x] The kind of account the service uses: a separate local user.
 - [x] Hyper-V virtual machine or Windows Sandbox: Hyper-V.
 - [x] A new package, only for the spike: Microsoft's `Microsoft.Extensions.Hosting.WindowsServices`, to run as a service. Approved.
-- [ ] Pitfalls taken from the specification: "Browser in a background service", "Unknown life of the sign-in", "The sign-in is tied to the browser and the PC".
+- [x] Pitfalls taken from the specification: "Browser in a background service" (works, under its own limited user), "The sign-in is tied to the browser and the PC" (the same browser renews it).
+- [ ] Pitfall taken from the specification: "Unknown life of the sign-in". A night and restarts are fine, weeks are not tested.
 
 ## Part 2: Spike: lock from a service
 
@@ -154,20 +157,22 @@ All five questions are answered with yes, on 2026-12-26 in the virtual machine.
 
 It is built in three steps, each planned, built and tested before the next:
 
-| Step | Gives                                                                                                             | State    |
-| ---- | ----------------------------------------------------------------------------------------------------------------- | -------- |
-| 3.1  | One program, as a service or from the command line, with install, uninstall, start, stop, restart and status      | Approved |
-| 3.2  | Asks for administrator approval, copies itself to `Program Files`, updates an installed version, never runs twice | Outline  |
-| 3.3  | Several services in one program, and a service that runs as its own limited user                                  | Outline  |
+| Step | Gives                                                                                                             | State   |
+| ---- | ----------------------------------------------------------------------------------------------------------------- | ------- |
+| 3.1  | One program, as a service or from the command line, with install, uninstall, start, stop, restart and status      | Done    |
+| 3.2  | Asks for administrator approval, copies itself to `Program Files`, updates an installed version, never runs twice | Outline |
+| 3.3  | Several services in one program, and a service that runs as its own limited user                                  | Outline |
 
 ### Step 3.1: one self-managed service
 
+**Status:** done on 2026-12-26. All 49 tests passed in the virtual machine, including installing and removing a real service, and the example came back by itself after a restart of Windows.
+
 **Repository:** `../DotNetSelfManagedService`, created with the `ig-repo` skill from the .NET template, like this one. It holds the library, its tests, and a small example program.
 
-**How a program uses it** (a sketch, the names may still change)
+**How a program uses it**
 
 ```csharp
-return await SelfManagedService.RunAsync(args, new()
+return await ServiceProgram.RunAsync(args, new()
 {
   Name = "example",
   DisplayName = "Example service",
@@ -198,6 +203,7 @@ return await SelfManagedService.RunAsync(args, new()
 
 - **Creating and removing services:** by calling Windows directly. Rejected: `sc.exe`, as its errors are text in the PC's language, and a service user's password would show on its command line.
 - **A program's own arguments given with `--install`:** kept, and passed to the service each time it starts. The README warns against putting secrets there. Rejected: refusing them.
+- **Name of the entry point:** `ServiceProgram`. `SelfManagedService` would clash with the namespace `Ofzza.SelfManagedService` in other `Ofzza` projects.
 - **Dependency:** the library is built on `Microsoft.Extensions.Hosting.WindowsServices`.
 
 ## Known open issues

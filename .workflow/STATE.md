@@ -2,7 +2,7 @@
 
 ## Next session: start here
 
-Implementation stage. The specification, the outline of the plan and its part 1 (a spike) are approved. We plan, implement and test one part at a time. Part 1 is being tested in a virtual machine (`.workflow/.temp/spike-browser-service/README.md`): the service starts, the sign-in works and Family Link is read. It has stayed signed in for over 5 hours and through a restart, and a standard user cannot get at it. Still to check: a night. Part 2, a spike on locking, is done. Part 3, the reusable service, is split into three steps, and step 3.1 is approved. Next step: create its repository, `../DotNetSelfManagedService`, and build step 3.1 there.
+Implementation stage. We plan, implement and test one part at a time. Parts 1 and 2, the spikes on the hidden browser and on locking, are done. Part 3, the reusable service, is built in its own repository, `../DotNetSelfManagedService`, whose `.workflow/STATE.md` says where that work stopped. Its step 3.1 is done. Next step: plan step 3.2.
 
 ## Open questions
 
@@ -10,11 +10,12 @@ None.
 
 ## Waiting on me
 
-- `status.ps1` of the browser test after a night.
+Nothing.
 
 ## Running
 
 - Sign-in test: `watch` of the probe (`.workflow/.temp/spike-family-link-probe/`), run by hand on the parent's PC since 2026-12-25. It logs to `%LOCALAPPDATA%\FamilyLinkProbe\log.jsonl`.
+- Browser test service of part 1, left running in the virtual machine to see how long a sign-in lasts. `status.ps1` shows its state.
 
 ## History
 
@@ -24,3 +25,5 @@ None.
 - 2026-12-25: part 2 of the plan approved: "Approve and commit".
 - 2026-12-26: part 2 done, its results approved: "Approve and commit". The session is locked from outside.
 - 2026-12-26: part 3 split into three steps, and step 3.1 approved: "Approve and commit".
+- 2026-12-26: part 1 done, its results approved: "Approve and commit". The sign-in lasted a night and two restarts.
+- 2026-12-26: step 3.1 done, and tested in the virtual machine.
