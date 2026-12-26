@@ -164,7 +164,7 @@ It is built in six steps, in the order 3.1, 3.4, 3.2, 3.3, 3.6, 3.5, each planne
 | 3.3  | The author chooses the account of a service: full rights, limited, or one that the program provides               | Done    |
 | 3.4  | Several instances of one service, under different names. Built before step 3.2                                    | Done    |
 | 3.5  | Several services in one program, each with its own settings                                                       | Outline |
-| 3.6  | `--help` shows what a program offers. Built before step 3.5                                                       | Outline |
+| 3.6  | `--help` shows what a program offers. Built before step 3.5                                                       | Done    |
 
 Step 3.4 was added on 2026-12-26 for other programs that use the library. WindowsFamilyLink does not need it, and waits for it. The library leaves creating the browser's user, asking for a password and showing the sign-in window to WindowsFamilyLink. From step 3.2 on, the details are in the plan of `../DotNetSelfManagedService`.
 
