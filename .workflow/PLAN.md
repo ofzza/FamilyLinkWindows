@@ -155,16 +155,17 @@ All five questions are answered with yes, on 2026-12-26 in the virtual machine.
 
 **Goal:** a small library that lets one program run as a Windows service or from the command line, and manage itself as a service. It knows nothing about Family Link. Serves must-haves 14 to 17 of the specification.
 
-It is built in four steps, in the order 3.1, 3.4, 3.2, 3.3, each planned, built and tested before the next:
+It is built in five steps, in the order 3.1, 3.4, 3.2, 3.3, 3.5, each planned, built and tested before the next:
 
 | Step | Gives                                                                                                             | State   |
 | ---- | ----------------------------------------------------------------------------------------------------------------- | ------- |
 | 3.1  | One program, as a service or from the command line, with install, uninstall, start, stop, restart and status      | Done    |
 | 3.2  | Asks for administrator approval, copies itself to `Program Files`, updates an installed version, never runs twice | Done    |
-| 3.3  | Several services in one program, and a service that runs as its own limited user                                  | Outline |
+| 3.3  | The author chooses the account of a service: full rights, limited, or one that the program provides               | Outline |
 | 3.4  | Several instances of one service, under different names. Built before step 3.2                                    | Done    |
+| 3.5  | Several services in one program, each with its own settings                                                       | Outline |
 
-Step 3.4 was added on 2026-12-26 for other programs that use the library. WindowsFamilyLink does not need it, and waits for it. From step 3.2 on, the details are in the plan of `../DotNetSelfManagedService`.
+Step 3.4 was added on 2026-12-26 for other programs that use the library. WindowsFamilyLink does not need it, and waits for it. The library leaves creating the browser's user, asking for a password and showing the sign-in window to WindowsFamilyLink. From step 3.2 on, the details are in the plan of `../DotNetSelfManagedService`.
 
 ### Step 3.1: one self-managed service
 
@@ -208,6 +209,15 @@ return await ServiceProgram.RunAsync(args, new()
 - **A program's own arguments given with `--install`:** kept, and passed to the service each time it starts. The README warns against putting secrets there. Rejected: refusing them.
 - **Name of the entry point:** `ServiceProgram`. `SelfManagedService` would clash with the namespace `Ofzza.SelfManagedService` in other `Ofzza` projects.
 - **Dependency:** the library is built on `Microsoft.Extensions.Hosting.WindowsServices`.
+
+## Part 4: Service in dry run
+
+Not planned yet.
+
+**Open points**
+
+- [ ] The account that runs the browser, chosen when installing: a new limited user (the default), an existing account, or the parent's own (`self`). An account that does not exist, or a wrong password, makes the installation fail, and never leads to a new user silently. The account's name is shown before its password is asked for, in a window. Only a user that this application created is ever deleted.
+- [ ] Does the hidden browser work in a service that runs as an administrator? Only tested with a limited user. Needs a spike before `self` is offered.
 
 ## Known open issues
 

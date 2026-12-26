@@ -1,6 +1,6 @@
 # Specification
 
-**Status:** approved on 2026-12-25.
+**Status:** approved on 2026-12-25. Must-have 3 revised and approved on 2026-12-26.
 
 ## Idea
 
@@ -10,7 +10,7 @@ A Windows application that applies a child's Google Family Link screen-time rule
 
 1. **No server.** Everything runs on the child's PC.
 2. **Reads Family Link through a signed-in browser.** A dedicated browser profile holds the parent's Google session. Requests run inside the Family Link page. The script there reads one Google cookie to sign each request, and no cookie or token ever leaves the page, or is stored or logged by the application.
-3. **The session is kept away from the child.** The profile belongs to a separate Windows account that the child's account cannot read.
+3. **The session is kept away from the child.** The profile belongs to a Windows account that the child's account cannot read. By default, setup creates a limited account for it. The parent can choose an existing account instead, or their own, with a warning when it is an administrator. The child's account is refused.
 4. **Configurable source.** The parent's Google account, the child, and the device to follow can each be chosen and changed later.
 5. **Configurable enforcement.** Downtime (bedtime), school time, the daily limit and the parent's locks can each be switched on or off on the PC. School time is off by default.
 6. **Follows today's changes.** Changes for today only, unlocks and bonus time count, not only the weekly schedule.
