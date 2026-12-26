@@ -155,13 +155,16 @@ All five questions are answered with yes, on 2026-12-26 in the virtual machine.
 
 **Goal:** a small library that lets one program run as a Windows service or from the command line, and manage itself as a service. It knows nothing about Family Link. Serves must-haves 14 to 17 of the specification.
 
-It is built in three steps, each planned, built and tested before the next:
+It is built in four steps, in the order 3.1, 3.4, 3.2, 3.3, each planned, built and tested before the next:
 
 | Step | Gives                                                                                                             | State   |
 | ---- | ----------------------------------------------------------------------------------------------------------------- | ------- |
 | 3.1  | One program, as a service or from the command line, with install, uninstall, start, stop, restart and status      | Done    |
 | 3.2  | Asks for administrator approval, copies itself to `Program Files`, updates an installed version, never runs twice | Outline |
 | 3.3  | Several services in one program, and a service that runs as its own limited user                                  | Outline |
+| 3.4  | Several instances of one service, under different names. Built before step 3.2                                    | Outline |
+
+Step 3.4 was added on 2026-12-26 for other programs that use the library. WindowsFamilyLink does not need it, and waits for it. From step 3.2 on, the details are in the plan of `../DotNetSelfManagedService`.
 
 ### Step 3.1: one self-managed service
 
