@@ -161,7 +161,7 @@ It is built in five steps, in the order 3.1, 3.4, 3.2, 3.3, 3.5, each planned, b
 | ---- | ----------------------------------------------------------------------------------------------------------------- | ------- |
 | 3.1  | One program, as a service or from the command line, with install, uninstall, start, stop, restart and status      | Done    |
 | 3.2  | Asks for administrator approval, copies itself to `Program Files`, updates an installed version, never runs twice | Done    |
-| 3.3  | The author chooses the account of a service: full rights, limited, or one that the program provides               | Outline |
+| 3.3  | The author chooses the account of a service: full rights, limited, or one that the program provides               | Done    |
 | 3.4  | Several instances of one service, under different names. Built before step 3.2                                    | Done    |
 | 3.5  | Several services in one program, each with its own settings                                                       | Outline |
 
@@ -218,6 +218,7 @@ Not planned yet.
 
 - [ ] The account that runs the browser, chosen when installing: a new limited user (the default), an existing account, or the parent's own (`self`). An account that does not exist, or a wrong password, makes the installation fail, and never leads to a new user silently. The account's name is shown before its password is asked for, in a window. Only a user that this application created is ever deleted.
 - [ ] Does the hidden browser work in a service that runs as an administrator? Only tested with a limited user. Needs a spike before `self` is offered.
+- [ ] Windows keeps the profile of a service's account in use until the PC is restarted, even after the service is removed. Deleting the user earlier leaves a folder behind that Windows no longer knows about. So `--uninstall` cannot remove the browser's user and its Google sign-in right away. How to finish that after a restart, and what to tell the parent?
 
 ## Known open issues
 
