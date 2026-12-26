@@ -14,7 +14,7 @@ Each part tests an assumption or gives something usable, and the riskiest assump
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | -------- |
 | 1   | [Spike: hidden browser in a service](#part-1-spike-hidden-browser-in-a-service)                                                                                 | The design works at all                                                      | Done     |
 | 2   | [Spike: lock from a service](#part-2-spike-lock-from-a-service): lock a chosen account's session, lock it again after a sign-in, start a program in its session | The PC can be controlled as specified                                        | Done     |
-| 3   | [`DotNetSelfManagedService`](#part-3-dotnetselfmanagedservice): service or command line, install, uninstall, start, stop, restart, status                       | A reusable base for the service                                              | Approved |
+| 3   | [`DotNetSelfManagedService`](#part-3-dotnetselfmanagedservice): service or command line, install, uninstall, start, stop, restart, status                       | A reusable base for the service                                              | Done     |
 | 4   | Service in dry run: configurable account, child and device, read rules, saved for offline use, log of what it would do                                          | First real version, safe to leave running                                    | Outline  |
 | 5   | Locking for the parent's locks, downtime and school time, with warnings, the grace period and the child's app                                                   | First usable version                                                         | Outline  |
 | 6   | Parent's app: state, settings, Google sign-in, extending the grace period                                                                                       | Settings without editing files                                               | Outline  |
@@ -151,7 +151,7 @@ All five questions are answered with yes, on 2026-12-26 in the virtual machine.
 
 ## Part 3: `DotNetSelfManagedService`
 
-**Status:** the three steps, and step 3.1, were approved on 2026-12-26.
+**Status:** done on 2026-12-26. All six steps are built and tested in the virtual machine.
 
 **Goal:** a small library that lets one program run as a Windows service or from the command line, and manage itself as a service. It knows nothing about Family Link. Serves must-haves 14 to 17 of the specification.
 
@@ -163,7 +163,7 @@ It is built in six steps, in the order 3.1, 3.4, 3.2, 3.3, 3.6, 3.5, each planne
 | 3.2  | Asks for administrator approval, copies itself to `Program Files`, updates an installed version, never runs twice | Done    |
 | 3.3  | The author chooses the account of a service: full rights, limited, or one that the program provides               | Done    |
 | 3.4  | Several instances of one service, under different names. Built before step 3.2                                    | Done    |
-| 3.5  | Several services in one program, each with its own settings                                                       | Outline |
+| 3.5  | Several services in one program, each with its own settings                                                       | Done    |
 | 3.6  | `--help` shows what a program offers. Built before step 3.5                                                       | Done    |
 
 Step 3.4 was added on 2026-12-26 for other programs that use the library. WindowsFamilyLink does not need it, and waits for it. The library leaves creating the browser's user, asking for a password and showing the sign-in window to WindowsFamilyLink. From step 3.2 on, the details are in the plan of `../DotNetSelfManagedService`.
