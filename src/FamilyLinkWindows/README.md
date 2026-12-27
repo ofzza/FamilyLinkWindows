@@ -1,13 +1,28 @@
 # FamilyLinkWindows
 
-The program. For now, it runs by hand only, and shows what the PC would do without locking anything (a dry run). It is built on [`DotNetSelfManagedService`](https://github.com/ofzza/DotNetSelfManagedService), so it can become a service later.
+The program. By hand, it shows what the PC would do without locking anything (a dry run). Installed, its reader reads Family Link in the background. Nothing uses those rules yet, so nothing is locked either way. It is built on [`DotNetSelfManagedService`](https://github.com/ofzza/DotNetSelfManagedService), which describes the other flags.
 
 ```powershell
-FamilyLinkWindows.exe --setup    # sign in to Google, and choose which child and device the PC follows
-FamilyLinkWindows.exe            # read the rules every few minutes, and show what would happen
+FamilyLinkWindows.exe --setup              # sign in to Google, and choose which child and device the PC follows
+FamilyLinkWindows.exe                      # read the rules every few minutes, and show what would happen
+FamilyLinkWindows.exe --install            # install the reader, or update it
+FamilyLinkWindows.exe --uninstall          # remove it and the Google sign-in, and ask about the settings
+FamilyLinkWindows.exe --uninstall --purge  # remove everything
 ```
 
 `--setup` works in the terminal. Only signing in to Google opens a window, a browser that is used for nothing else. That needs somebody at the PC. It can be repeated at any time, to add, change or remove a Windows account, or to sign in again. The dry run has to be ended first.
+
+## The installed reader
+
+`--install` creates the service `FamilyLinkWindows.reader`, and a Windows user `FamilyLinkWindows` for it. That is a standard user with a random password that nobody knows, and it is not offered on the sign-in screen. The service runs a hidden browser as this user, so that a child's account cannot reach the Google sign-in. An update keeps the user, the sign-in and the settings.
+
+After installing, use `--setup` **in a terminal with administrator rights**. It then sets up the installed program instead of what runs by hand, and says how the last read went. The two have settings and a sign-in of their own.
+
+- **Signing in always starts from scratch.** Windows needs the user's password to open the window, so the user gets a new one each time, which makes the old sign-in unreadable.
+- **After every change**, `--setup` starts the reader again.
+- **The event log of Windows** (Event Viewer > Windows Logs > Application, source `FamilyLinkWindows`) says when the reader starts, when reading fails and when it works again. Everybody can read it, so it never names anybody.
+- **`--uninstall`** always deletes the Google sign-in. Windows usually only lets go of the user's folder after a restart. The user is switched off until then, and a task deletes both and itself at the next start of Windows. If the user `FamilyLinkWindows` is still there afterwards, use `--uninstall` again.
+- **A user of that name that this program has not created** is never changed, and stops the installation.
 
 ## When the rules cannot be read
 
@@ -20,9 +35,14 @@ Rules that were never read restrict nothing.
 
 ## Settings
 
-Everything is kept in `%LOCALAPPDATA%\FamilyLinkWindows`, which other standard accounts of the PC cannot read. **Do not share that directory:** `browser-edge` or `browser-chrome` in it holds the Google sign-in. To remove everything, delete it.
+|                                               | By hand                            | Installed                                 |
+| --------------------------------------------- | ---------------------------------- | ----------------------------------------- |
+| `settings.json`                               | `%LOCALAPPDATA%\FamilyLinkWindows` | `C:\ProgramData\FamilyLinkWindows\shared` |
+| The sign-in, `last-rules.json`, `family.json` | the same                           | `C:\ProgramData\FamilyLinkWindows\main`   |
 
-`settings.json` is written by `--setup`, and can be changed by hand while the program is not running:
+Other standard accounts of the PC cannot read either place, and the second one needs administrator rights. **Do not share them:** `browser-edge` or `browser-chrome` holds the Google sign-in. To remove what was used by hand, delete its directory.
+
+`settings.json` is written by `--setup`, and can be changed by hand while the program is not running. For the installed program, use `--restart` afterwards:
 
 | Setting            |                                                                                                                           |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------- |
@@ -33,19 +53,29 @@ Everything is kept in `%LOCALAPPDATA%\FamilyLinkWindows`, which other standard a
 | `assignments`      | The Windows accounts, each with the child and the followed device it belongs to                                           |
 | `enforce`          | In an assignment: which restrictions apply. `parentLock`, `bedtime` and `dailyLimit` are on, and `schoolTime` is off      |
 
-`last-rules.json` holds the last known rules, and is not meant to be changed by hand. A file that cannot be used is reported and replaced.
+`last-rules.json` holds the last known rules, and `family.json` the children with their addresses and devices, which only the installed reader writes. Neither is meant to be changed by hand. A file that cannot be used is replaced at the next read. The reader notes every attempt to read in `last-rules.json`, also a failed one, so that other parts of the program can tell when it has stopped.
 
 The daily limit is only shown for now, as the program does not count the time on the PC yet. Accounts of a domain or a company are not offered.
 
 ## Layout
 
-| File                 |                                                           |
-| -------------------- | --------------------------------------------------------- |
-| `Program.cs`         | Decides between `--setup` and the dry run                 |
-| `Setup.cs`           | Asks the parent whom to follow                            |
-| `Settings.cs`        | The settings file, and which restrictions apply           |
-| `DataDirectory.cs`   | Where everything is kept, for one running copy at a time  |
-| `LastRules.cs`       | Keeps the last known rules in a file                      |
-| `DryRun.cs`          | Reads the rules every few minutes, and shows what applies |
-| `DecisionText.cs`    | Says in words what the PC would do                        |
-| `WindowsAccounts.cs` | Lists the accounts of the PC                              |
+| File                      |                                                                            |
+| ------------------------- | -------------------------------------------------------------------------- |
+| `Program.cs`              | Decides between `--setup` and everything else                              |
+| `ProgramSetup.cs`         | Describes the program to the library, and starts the reader or the dry run |
+| `SetupCommand.cs`         | Runs `--setup`, for the installed program or for what runs by hand         |
+| `Setup.cs`                | Asks the parent whom to follow                                             |
+| `SetupQuestions.cs`       | What is asked before installing and uninstalling                           |
+| `Settings.cs`             | The settings file, and which restrictions apply                            |
+| `DataDirectory.cs`        | Where everything is kept, for one running copy at a time                   |
+| `RulesTracker.cs`         | Reads the rules, and keeps the last known ones when that fails             |
+| `LastRules.cs`            | Keeps the last known rules in a file, and how the last read went           |
+| `FamilyFile.cs`           | Keeps the children and their devices in a file                             |
+| `ReaderLoop.cs`           | The work of the installed reader                                           |
+| `InstalledReader.cs`      | Lets `--setup` work with the installed reader, and sign in for it          |
+| `ReaderAccount.cs`        | The steps to create and to remove the Windows user of the reader           |
+| `WindowsReaderUser.cs`    | What Windows does for them: the user, its folder, the task, the event log  |
+| `WindowsReaderService.cs` | Starts and stops the service, and opens the window to sign in              |
+| `DryRun.cs`               | Reads the rules every few minutes, and shows what applies                  |
+| `DecisionText.cs`         | Says in words what the PC would do                                         |
+| `WindowsAccounts.cs`      | Lists the accounts of the PC                                               |

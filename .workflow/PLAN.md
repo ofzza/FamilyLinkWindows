@@ -219,7 +219,7 @@ Split into five steps, each planned when the one before it is done:
 | ---- | ------------------------------------------------------------------------------------------- | ------- |
 | 4.1  | [Reading and dry run by hand](#step-41-reading-and-dry-run-by-hand), with `--setup`         | Done    |
 | 4.2  | [Saved rules and the grace period](#step-42-saved-rules-and-the-grace-period)               | Done    |
-| 4.3  | [The reader as a service](#step-43-the-reader-as-a-service), with a Windows user of its own | Current |
+| 4.3  | [The reader as a service](#step-43-the-reader-as-a-service), with a Windows user of its own | Done    |
 | 4.4  | [The decider](#step-44-the-decider)                                                         | Outline |
 | 4.5  | The other accounts for the browser                                                          | Outline |
 
@@ -315,7 +315,7 @@ Split into five steps, each planned when the one before it is done:
 
 ### Step 4.3: the reader as a service
 
-**Status:** approved on 2026-12-27.
+**Status:** done on 2026-12-27.
 
 **Goal:** the program can be installed, reads Family Link in the background under a Windows user of its own, is set up with `--setup`, and can be uninstalled again. It still locks nothing. Serves must-haves 3, 14, 15 and 17 of the specification.
 
@@ -355,6 +355,15 @@ Split into five steps, each planned when the one before it is done:
 - Updated: the READMEs, `AGENTS.md`, and the glossary with **Reader**: the service that reads Family Link through the browser, with few rights.
 
 **Works when**, in the virtual machine, a parent installs it, signs in and sets it up, the event log and `--setup` show that it reads, it still does after a restart, `Child` can neither open its files nor stop it, and after `--uninstall` and a restart nothing is left.
+
+**Built on 2026-12-27**, and tried in the virtual machine with a real account: installing, signing in, `--setup`, the event log, a restart, uninstalling and the restart after it. What came up:
+
+- The task at the next start of Windows works: the user, its folder and the task itself were gone afterwards. So it stays.
+- `last-rules.json` also says how the last read went, so that `--setup` can show it. Its version is 2 now.
+- `--setup` restarts the reader after every change, but only waits for a read when it shows its result: after signing in, and after adding or changing an account.
+- `--install` and `--uninstall` refuse arguments that they do not know.
+- `Child` could not stop the service, and could see that `main` and `shared` exist, as the library intends. Opening `main` as `Child` was not tried in the virtual machine. The library tests that on GitHub, with a real user.
+- The installation test has not run yet, as it only runs on GitHub, after the next push.
 
 **Code to start from:** `.workflow/.temp/spike-browser-service/scripts/` (user, rights, sign-in and removal), and `Setup.cs`, `LastRules.cs` and `DryRun.cs` of `FamilyLinkWindows`.
 

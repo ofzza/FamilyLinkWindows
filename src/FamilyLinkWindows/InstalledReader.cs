@@ -1,0 +1,191 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
+using FamilyLink.Core;
+using FamilyLink.Reader;
+
+namespace FamilyLinkWindows;
+
+/// <summary>What Windows does with the installed reader. Needs administrator rights.</summary>
+internal interface IReaderService
+{
+  bool IsRunning { get; }
+
+  /// <summary>Returns once it runs.</summary>
+  void Start();
+
+  /// <summary>Returns once it has stopped. Does nothing when it does not run.</summary>
+  void Stop();
+
+  /// <summary>Tells the service the new password of its user.</summary>
+  void SetPassword(string password);
+
+  /// <summary>Opens the window to sign in to Google as the user of the reader, and waits until it is closed.</summary>
+  Task SignInAsync(string password, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Lets <c>--setup</c> work with the installed reader. Only the reader can open the Google sign-in, so everything about
+/// Family Link comes from the files that it leaves.
+/// </summary>
+/// <param name="data">The directories of the reader.</param>
+/// <param name="service">Starts and stops the reader.</param>
+/// <param name="user">The Windows user of the reader.</param>
+/// <param name="time">The clock to wait with.</param>
+internal sealed class InstalledReader(DataDirectory data, IReaderService service, IReaderUser user, TimeProvider time) : IFamilyLinkReader
+{
+  /// <summary>The browser alone can take a while to start on a slow PC.</summary>
+  private static readonly TimeSpan LongestWait = TimeSpan.FromMinutes(2);
+
+  private readonly LastRules _lastRules = new(data.LastRulesFile);
+  private readonly FamilyFile _family = new(data.FamilyFile);
+
+  /// <summary>The last read before the reader was started again, which says nothing about the new settings.</summary>
+  private DateTimeOffset? _outdated;
+
+  /// <summary>In one line, how the reader is doing.</summary>
+  /// <param name="timeZone">The one that everything else is shown in, which may not be the one of Windows.</param>
+  public string Status(TimeZoneInfo timeZone)
+  {
+    if (!service.IsRunning)
+    {
+      return "The reader is not running. The event log of Windows may say why.";
+    }
+    if (_lastRules.FindLastAttempt() is not { } last || last.At == _outdated)
+    {
+      return "The reader is running, and has not reported yet.";
+    }
+    var at = TimeZoneInfo.ConvertTime(last.At, timeZone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+    return last.AllFailures.FirstOrDefault() is { } failure ? $"The last read at {at} failed. {failure.Advice}" : $"The last read at {at} worked.";
+  }
+
+  /// <summary>Starts the reader when somebody has stopped it, for example by closing the terminal during a sign-in.</summary>
+  /// <exception cref="SettingsException">It does not start.</exception>
+  public void EnsureRunning()
+  {
+    if (!service.IsRunning)
+    {
+      Restart();
+    }
+  }
+
+  /// <summary>Saves the settings, and lets the reader use them.</summary>
+  /// <exception cref="SettingsException">They cannot be saved, or the reader does not start again.</exception>
+  public void Save(Settings settings)
+  {
+    settings.Save(data.SettingsFile);
+    Restart();
+  }
+
+  public async Task<IReadOnlyList<Child>> ListChildrenAsync(CancellationToken cancellationToken = default)
+  {
+    var last = await WaitForReadAsync(cancellationToken);
+    if (last.AllFailures.FirstOrDefault(f => f.Problem == ReadProblem.SignedOut) is { } signedOut)
+    {
+      throw Exception(signedOut);
+    }
+    // They rarely change, so an older list is good enough while Family Link cannot be reached.
+    return _family.Load() ?? throw (last.AllFailures.FirstOrDefault() is { } failure
+      ? Exception(failure)
+      : new FamilyLinkException(ReadProblem.NotUnderstood, "The reader has not read the family yet. Try again in a few minutes."));
+  }
+
+  public async Task<IReadOnlyDictionary<string, ScreenTimeRules>> ReadRulesAsync(string childId, DateTimeOffset now, TimeZoneInfo timeZone, CancellationToken cancellationToken = default)
+  {
+    var last = await WaitForReadAsync(cancellationToken);
+    // A device that is gone is only missing, as when Family Link is read directly.
+    if (last.Failures.FirstOrDefault(f => f.ChildId == childId && f.Failure.Problem is not null).Failure is { } failure)
+    {
+      throw Exception(failure);
+    }
+    return last.Rules.Where(r => r.ChildId == childId).DistinctBy(r => r.DeviceId, StringComparer.Ordinal).ToDictionary(r => r.DeviceId, r => r.Rules, StringComparer.Ordinal);
+  }
+
+  /// <summary>
+  /// Always starts from scratch: opening a window as the user needs its password, which nobody knows. So it gets a new one,
+  /// which makes the old sign-in unreadable. Whatever happens, the reader runs again afterwards.
+  /// </summary>
+  public async Task SignInAsync(bool startOver, CancellationToken cancellationToken = default)
+  {
+    using var cancelled = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+    // Otherwise Ctrl+C would end this program at once, and leave the reader stopped.
+    using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, context =>
+    {
+      context.Cancel = true;
+      cancelled.Cancel();
+    });
+    try
+    {
+      var id = user.Find() is { IsOurs: true } found ? found.Id : throw new InvalidOperationException($"The Windows user {ReaderAccount.UserName} is missing. Install the program again.");
+      try
+      {
+        service.Stop();
+        user.EndProcesses(id);
+        var password = ReaderAccount.NewPassword();
+        user.SetPassword(password);
+        service.SetPassword(password);
+        foreach (var browser in Enum.GetValues<BrowserKind>())
+        {
+          DataDirectory.DeleteDirectory(data.BrowserProfile(browser));
+        }
+        // The next account may have other children.
+        _family.Delete();
+        await service.SignInAsync(password, cancelled.Token);
+      }
+      finally
+      {
+        try
+        {
+          user.EndProcesses(id);
+        }
+        finally
+        {
+          Restart();
+        }
+      }
+    }
+    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+    {
+      throw new FamilyLinkException(ReadProblem.SignedOut, "The sign-in was cancelled.");
+    }
+    catch (Exception e) when (e is not (FamilyLinkException or OperationCanceledException))
+    {
+      throw new FamilyLinkException(ReadProblem.BrowserFailed, $"Signing in did not work: {e.Message}", e);
+    }
+  }
+
+  public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+  private void Restart()
+  {
+    try
+    {
+      service.Stop();
+      _outdated = _lastRules.FindLastAttempt()?.At;
+      service.Start();
+    }
+    catch (Exception e)
+    {
+      throw new SettingsException($"The reader could not be started again: {e.Message}", e);
+    }
+  }
+
+  /// <summary>Waits for a read with the current settings.</summary>
+  private async Task<LastAttempt> WaitForReadAsync(CancellationToken cancellationToken)
+  {
+    var end = time.GetUtcNow() + LongestWait;
+    while (true)
+    {
+      if (_lastRules.FindLastAttempt() is { } last && last.At != _outdated)
+      {
+        return last;
+      }
+      if (time.GetUtcNow() >= end)
+      {
+        throw new FamilyLinkException(ReadProblem.BrowserFailed, $"The reader has not reported within {LongestWait.TotalMinutes:0} minutes. The event log of Windows may say why.");
+      }
+      await Task.Delay(TimeSpan.FromSeconds(1), time, cancellationToken);
+    }
+  }
+
+  private static FamilyLinkException Exception(ReadFailure failure) => new(failure.Problem ?? ReadProblem.NotUnderstood, failure.Message);
+}

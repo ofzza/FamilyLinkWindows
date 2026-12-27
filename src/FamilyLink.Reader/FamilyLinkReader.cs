@@ -61,6 +61,20 @@ public sealed partial class FamilyLinkReader(string browserPath, string profileD
     return TimeLimits.Read(answers[0], answers[1], now, timeZone);
   }
 
+  /// <summary>
+  /// How to open the window to sign in with, for a program that has to open it as another Windows user. It is a normal
+  /// browser without automation, as Google often refuses to sign in to an automated one.
+  /// </summary>
+  public static ProcessStartInfo SignInWindow(string browserPath, string profileDirectory)
+  {
+    var start = new ProcessStartInfo(browserPath);
+    foreach (var argument in new[] { $"--user-data-dir={profileDirectory}", "--no-first-run", "--no-default-browser-check", Url })
+    {
+      start.ArgumentList.Add(argument);
+    }
+    return start;
+  }
+
   public async Task SignInAsync(bool startOver, CancellationToken cancellationToken = default)
   {
     // Two browsers cannot use the same profile at once.
@@ -72,13 +86,7 @@ public sealed partial class FamilyLinkReader(string browserPath, string profileD
         Directory.Delete(profileDirectory, recursive: true);
       }
       Directory.CreateDirectory(profileDirectory);
-      // A normal browser without automation, as Google often refuses to sign in to an automated one.
-      var start = new ProcessStartInfo(browserPath);
-      foreach (var argument in new[] { $"--user-data-dir={profileDirectory}", "--no-first-run", "--no-default-browser-check", Url })
-      {
-        start.ArgumentList.Add(argument);
-      }
-      using var process = Process.Start(start) ?? throw new FamilyLinkException(ReadProblem.BrowserFailed, "The browser did not start.");
+      using var process = Process.Start(SignInWindow(browserPath, profileDirectory)) ?? throw new FamilyLinkException(ReadProblem.BrowserFailed, "The browser did not start.");
       await process.WaitForExitAsync(cancellationToken);
     }
     catch (Exception e) when (e is Win32Exception or IOException or UnauthorizedAccessException)

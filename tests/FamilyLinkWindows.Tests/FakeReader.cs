@@ -23,8 +23,13 @@ internal sealed class FakeReader : IFamilyLinkReader
   public Action<DateTimeOffset> OnRead { get; set; } = _ => { };
   public List<string> Reads { get; } = [];
 
-  public Task<IReadOnlyList<Child>> ListChildrenAsync(CancellationToken cancellationToken = default) =>
-    Problem is { } problem && ProblemOnlyFor is null ? throw problem : Task.FromResult(Children);
+  public Action OnList { get; set; } = () => { };
+
+  public Task<IReadOnlyList<Child>> ListChildrenAsync(CancellationToken cancellationToken = default)
+  {
+    OnList();
+    return Problem is { } problem && ProblemOnlyFor is null ? throw problem : Task.FromResult(Children);
+  }
 
   public Task<IReadOnlyDictionary<string, ScreenTimeRules>> ReadRulesAsync(string childId, DateTimeOffset now, TimeZoneInfo timeZone, CancellationToken cancellationToken = default)
   {

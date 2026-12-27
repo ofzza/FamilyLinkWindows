@@ -108,7 +108,7 @@ internal sealed record Settings
       {
         return new();
       }
-      var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path), Format) ?? throw new JsonException("The file is empty.");
+      var settings = JsonSerializer.Deserialize<Settings>(ReadFile(path), Format) ?? throw new JsonException("The file is empty.");
       settings.Check();
       return settings;
     }
@@ -136,8 +136,29 @@ internal sealed record Settings
   internal static void WriteFile<T>(string path, T content)
   {
     var temporary = path + ".new";
+    // Never through a link that somebody else has put there.
+    File.Delete(temporary);
     File.WriteAllText(temporary, JsonSerializer.Serialize(content, Format));
-    File.Move(temporary, path, overwrite: true);
+    for (var attempt = 1; ; attempt++)
+    {
+      try
+      {
+        File.Move(temporary, path, overwrite: true);
+        return;
+      }
+      // The reader and --setup look at each other's files, and Windows may refuse to replace one at that moment.
+      catch (Exception e) when (attempt < 5 && e is (IOException or UnauthorizedAccessException))
+      {
+        Thread.Sleep(50);
+      }
+    }
+  }
+
+  /// <summary>Reads a file without keeping others from replacing it.</summary>
+  internal static string ReadFile(string path)
+  {
+    using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+    return reader.ReadToEnd();
   }
 
   private void Check()

@@ -11,6 +11,8 @@ foreach (var child in await reader.ListChildrenAsync())
 }
 ```
 
+A program that has to open the window as another Windows user gets the browser and its arguments from `FamilyLinkReader.SignInWindow`, and starts it itself.
+
 `profileDirectory` holds the parent's Google session. Whoever can read it could use that session, so it has to be in a protected place. No cookie or token ever leaves the browser.
 
 | File                     |                                                                                 |

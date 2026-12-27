@@ -44,6 +44,7 @@ Terms used across code, comments and documentation. Use them as defined here. A 
 | Dry run         | Running without locking anything, and only showing what would happen    |
 | Followed device | The child's Family Link device whose rules the PC applies               |
 | Grace period    | How long the last known rules keep applying when they cannot be read    |
+| Reader          | The service that reads Family Link through the browser, with few rights |
 
 <!-- <@ofzza/repo-skill:contribute> Managed by the repo skill: this tag marks where its Workflow section starts. -->
 

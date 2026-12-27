@@ -1,0 +1,113 @@
+using System.Diagnostics;
+using System.Runtime.Versioning;
+using FamilyLink.Reader;
+using Microsoft.Win32;
+
+namespace FamilyLinkWindows.Tests;
+
+/// <summary>
+/// Installs the real program, with its Windows user and its service. Only on GitHub, whose machines are thrown away
+/// afterwards. No test may do this on somebody's PC.
+/// </summary>
+[SupportedOSPlatform("windows")]
+public sealed class RealInstallationTests
+{
+  private static readonly string Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "FamilyLinkWindows");
+  private static readonly string LastRulesFile = Path.Combine(Data, "main", "last-rules.json");
+  private readonly WindowsReaderUser _user = new();
+
+  public static bool Enabled => OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true";
+
+  private static async Task Run(string expected, int code, params string[] arguments)
+  {
+    var (actual, output) = await ProgramTests.Run(arguments);
+    TestContext.Current.TestOutputHelper?.WriteLine($"{string.Join(' ', arguments)}: {actual}\n{output}");
+    Assert.Contains(expected, output, StringComparison.Ordinal);
+    Assert.Equal(code, actual);
+  }
+
+  private static async Task<string> RunWindows(string program, params string[] arguments)
+  {
+    using var process = Process.Start(new ProcessStartInfo(program, arguments) { RedirectStandardOutput = true, RedirectStandardError = true })!;
+    var output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+    var error = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+    await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+    return process.ExitCode + (await output + await error);
+  }
+
+  private static async Task<LastAttempt> WaitForRead(DateTimeOffset after)
+  {
+    for (var i = 0; i < 60; i++)
+    {
+      if (new LastRules(LastRulesFile).FindLastAttempt() is { } last && last.At > after)
+      {
+        return last;
+      }
+      await Task.Delay(1000, TestContext.Current.CancellationToken);
+    }
+    throw new TimeoutException("The reader has not reported.");
+  }
+
+  // One test, as only one installation can exist at a time.
+  [Fact(Skip = "Only on GitHub.", SkipUnless = nameof(Enabled))]
+  public async Task ItInstallsUpdatesAndRemovesItself()
+  {
+    try
+    {
+      Assert.StartsWith("0", await RunWindows("net.exe", "user", ReaderAccount.UserName, ReaderAccount.NewPassword()[..12] + "a!", "/add"), StringComparison.Ordinal);
+      await Run("that this program has not created", 1, "--install");
+      Assert.False(_user.Find()!.IsOurs);
+      Assert.StartsWith("0", await RunWindows("net.exe", "user", ReaderAccount.UserName, "/delete"), StringComparison.Ordinal);
+
+      await Run("'--other' is not known", 1, "--install", "--other");
+      Assert.Null(_user.Find());
+
+      var start = DateTimeOffset.UtcNow;
+      await Run("use --setup", 0, "--install");
+      var user = _user.Find()!;
+      Assert.True(user.IsOurs);
+      Assert.False(user.IsAdministrator);
+      Assert.DoesNotContain(new WindowsAccounts().List(), a => a.Id == user.Id);
+      Assert.Equal(ReadProblem.SignedOut, (await WaitForRead(start)).General!.Problem);
+      Assert.Contains("Nobody has signed in", await RunWindows("wevtutil.exe", "qe", "Application", "/q:*[System[Provider[@Name='FamilyLinkWindows']]]", "/f:text"), StringComparison.Ordinal);
+
+      start = DateTimeOffset.UtcNow;
+      File.WriteAllText(Path.Combine(Data, "shared", "settings.json"), "{}");
+      await Run("Updated FamilyLinkWindows.reader", 0, "--install");
+      Assert.Equal(user, _user.Find());
+      await WaitForRead(start);
+
+      await Run("The Google sign-in is deleted.", 0, "--uninstall");
+      Assert.False(WindowsReaderService.IsInstalled);
+      Assert.False(Directory.Exists(Path.Combine(Data, "main")));
+      Assert.True(File.Exists(Path.Combine(Data, "shared", "settings.json")));
+      Assert.Null(Registry.LocalMachine.OpenSubKey(WindowsReaderUser.EventSource));
+      await AssertUserIsGoneOrWaits();
+
+      // Before a restart, the user can still be there, and must not be deleted at the next start any more.
+      start = DateTimeOffset.UtcNow;
+      await Run("use --setup", 0, "--install");
+      Assert.True(_user.Find()!.IsOurs);
+      Assert.False(await HasTask());
+      await WaitForRead(start);
+
+      await Run("The Google sign-in is deleted.", 0, "--uninstall", "--purge");
+      Assert.False(Directory.Exists(Data));
+      await AssertUserIsGoneOrWaits();
+    }
+    finally
+    {
+      await ProgramTests.Run("--uninstall", "--purge");
+    }
+  }
+
+  private static async Task<bool> HasTask() =>
+    (await RunWindows("schtasks.exe", "/query", "/tn", WindowsReaderUser.TaskName)).StartsWith('0');
+
+  private async Task AssertUserIsGoneOrWaits()
+  {
+    var isLeft = _user.Find() is not null;
+    Assert.Equal(isLeft, await HasTask());
+    Assert.True(!isLeft || WindowsAccounts.IsDisabled(ReaderAccount.UserName));
+  }
+}

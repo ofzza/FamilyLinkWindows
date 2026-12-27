@@ -5,7 +5,7 @@ namespace FamilyLinkWindows.Tests;
 /// <summary>Runs the real program, as far as that touches nothing on the PC.</summary>
 public sealed class ProgramTests
 {
-  private static async Task<(int ExitCode, string Output)> Run(params string[] arguments)
+  internal static async Task<(int ExitCode, string Output)> Run(params string[] arguments)
   {
     var library = typeof(Settings).Assembly.Location;
     // On Windows, it only manages itself when it is started as people start it.
@@ -46,20 +46,6 @@ public sealed class ProgramTests
 
     Assert.Equal(0, code);
     Assert.Contains("--setup", output, StringComparison.Ordinal);
-  }
-
-  /// <summary>
-  /// Half a program must not be installed. Only tried on GitHub, as a mistake here would install it on somebody's PC.
-  /// </summary>
-  [Fact]
-  public async Task Installing_IsRefusedForNow()
-  {
-    Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true", "Needs Windows on GitHub.");
-
-    var (code, output) = await Run("--install");
-
-    Assert.NotEqual(0, code);
-    Assert.Contains("Installing is not possible yet", output, StringComparison.Ordinal);
   }
 
   /// <summary>With a typing mistake, it must not start to do something else.</summary>

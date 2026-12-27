@@ -25,17 +25,28 @@ internal sealed class WindowsAccounts : IWindowsAccounts
   private const int Disabled = 2;
   private const int Everything = -1;
 
-  public IReadOnlyList<WindowsAccount> List()
+  /// <summary>The user of the reader is left out, as no child can use it.</summary>
+  public IReadOnlyList<WindowsAccount> List() =>
+    [.. ReadAll().Where(u => !u.IsDisabled && !(u.Comment == WindowsReaderUser.Mark && IsReader(u.Account.Name))).Select(u => u.Account)
+      .OrderBy(u => u.Name, StringComparer.OrdinalIgnoreCase)];
+
+  /// <returns>The account with its description, also when it is switched off, or <see langword="null"/> when there is none.</returns>
+  public static (WindowsAccount Account, string? Comment)? Find(string name) =>
+    ReadAll().Where(u => u.Account.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Select(u => ((WindowsAccount, string?)?)(u.Account, u.Comment)).FirstOrDefault();
+
+  internal static bool IsDisabled(string name) => ReadAll().Any(u => u.IsDisabled && u.Account.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+  private static bool IsReader(string name) => name.Equals(ReaderAccount.UserName, StringComparison.OrdinalIgnoreCase);
+
+  private static List<(WindowsAccount Account, string? Comment, bool IsDisabled)> ReadAll()
   {
     var administrators = Administrators();
     return [.. Read<UserInfo>((out IntPtr buffer, out int count) => NetUserEnum(null, 20, NormalAccounts, out buffer, Everything, out count, out _, IntPtr.Zero))
-      .Where(u => (u.Flags & Disabled) == 0)
       .Select(u =>
       {
         var id = ((SecurityIdentifier)new NTAccount(Environment.MachineName, u.Name).Translate(typeof(SecurityIdentifier))).Value;
-        return new WindowsAccount(id, u.Name, string.IsNullOrWhiteSpace(u.FullName) ? null : u.FullName, administrators.Contains(id));
-      })
-      .OrderBy(u => u.Name, StringComparer.OrdinalIgnoreCase)];
+        return (new WindowsAccount(id, u.Name, string.IsNullOrWhiteSpace(u.FullName) ? null : u.FullName, administrators.Contains(id)), u.Comment, (u.Flags & Disabled) != 0);
+      })];
   }
 
   private static HashSet<string> Administrators()

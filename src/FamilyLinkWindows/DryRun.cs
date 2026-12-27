@@ -14,17 +14,10 @@ namespace FamilyLinkWindows;
 /// <param name="lastRules">Keeps the last known rules, or <see langword="null"/> to forget them at the end.</param>
 internal sealed class DryRun(Settings settings, IFamilyLinkReader reader, TimeZoneInfo timeZone, TextWriter output, LastRules? lastRules = null)
 {
-  /// <summary>How soon to try again when the rules could not be read, such as when a laptop has just woken up.</summary>
-  private const int RetryMinutes = 1;
-
   private readonly DecisionText _text = new(new ScreenTimePolicy(timeZone), settings.GracePeriod.ToPeriods(), timeZone);
   private readonly GracePeriods _periods = settings.GracePeriod.ToPeriods();
 
-  /// <summary>The last known rules of each assignment. Missing when they were never read.</summary>
-  private Dictionary<Assignment, KnownRules> _known = [];
-
-  /// <summary>What went wrong at the last read.</summary>
-  private readonly Dictionary<Assignment, string> _problems = [];
+  private readonly RulesTracker _rules = new(settings, reader, timeZone);
 
   /// <summary>What was last shown.</summary>
   private readonly Dictionary<Assignment, string> _shown = [];
@@ -39,7 +32,7 @@ internal sealed class DryRun(Settings settings, IFamilyLinkReader reader, TimeZo
     while (true)
     {
       await ReadAsync(time.GetUtcNow(), cancellationToken);
-      var nextRead = time.GetUtcNow().AddMinutes(_problems.Count > 0 ? RetryMinutes : settings.ReadEveryMinutes);
+      var nextRead = time.GetUtcNow().AddMinutes(_rules.Failures.Count > 0 ? RulesTracker.RetryMinutes : settings.ReadEveryMinutes);
       // What applies can change between two reads, for example when bedtime starts.
       while (_until < nextRead)
       {
@@ -62,51 +55,17 @@ internal sealed class DryRun(Settings settings, IFamilyLinkReader reader, TimeZo
   /// <summary>Reads the rules once, and shows what applies to each assignment.</summary>
   internal async Task ReadAsync(DateTimeOffset now, CancellationToken cancellationToken)
   {
-    _problems.Clear();
-    foreach (var child in settings.Assignments.GroupBy(a => a.Child.Id, StringComparer.Ordinal))
-    {
-      try
-      {
-        var devices = await reader.ReadRulesAsync(child.Key, now, timeZone, cancellationToken);
-        foreach (var assignment in child)
-        {
-          if (devices.TryGetValue(assignment.FollowedDevice.Id, out var rules))
-          {
-            _known[assignment] = new(rules, now);
-          }
-          else
-          {
-            Fail(assignment, "Family Link does not list this device any more. Choose another one with --setup.", needsParent: true);
-          }
-        }
-      }
-      catch (FamilyLinkException e)
-      {
-        foreach (var assignment in child)
-        {
-          Fail(assignment, e.Problem == ReadProblem.SignedOut ? $"{e.Message} Sign in with --setup." : e.Message, e.Problem != ReadProblem.Unreachable);
-        }
-      }
-    }
+    await _rules.ReadAsync(now, cancellationToken);
     Save();
     // It tries again every minute then, which is not worth showing every time.
-    Show(now, onlyChanges: _problems.Count > 0);
-
-    void Fail(Assignment assignment, string problem, bool needsParent)
-    {
-      _problems[assignment] = problem;
-      if (_known.TryGetValue(assignment, out var known))
-      {
-        _known[assignment] = known.Failed(now, needsParent);
-      }
-    }
+    Show(now, onlyChanges: _rules.Failures.Count > 0);
   }
 
   private void Load()
   {
     try
     {
-      _known = lastRules?.Load(settings.Assignments) ?? [];
+      _rules.Known = lastRules?.Load(settings.Assignments) ?? [];
     }
     catch (SettingsException e)
     {
@@ -118,7 +77,7 @@ internal sealed class DryRun(Settings settings, IFamilyLinkReader reader, TimeZo
   {
     try
     {
-      lastRules?.Save(_known);
+      lastRules?.Save(_rules.Known);
     }
     // They still apply for as long as the program runs, and saving is tried again after the next read.
     catch (SettingsException e)
@@ -144,8 +103,8 @@ internal sealed class DryRun(Settings settings, IFamilyLinkReader reader, TimeZo
 
   private string Describe(Assignment assignment, DateTimeOffset now)
   {
-    var problem = _problems.GetValueOrDefault(assignment);
-    if (!_known.TryGetValue(assignment, out var known))
+    var problem = _rules.Failures.GetValueOrDefault(assignment)?.Advice;
+    if (!_rules.Known.TryGetValue(assignment, out var known))
     {
       return $"nothing is restricted, as the rules were never read. {problem}";
     }
