@@ -12,13 +12,16 @@ namespace FamilyLinkWindows;
 /// <param name="save">Saves the settings.</param>
 /// <param name="canOpenWindow">Whether somebody would see a window, which they would not over SSH.</param>
 /// <param name="time">The clock that decides what applies now.</param>
-/// <param name="timeZone">The time zone of the PC.</param>
+/// <param name="windowsTimeZone">The time zone that Windows uses now.</param>
+/// <param name="timeZones">Every time zone to choose from.</param>
 /// <param name="input">What the parent types.</param>
 /// <param name="output">What the parent sees.</param>
 internal sealed class Setup(
   IFamilyLinkReader reader, IWindowsAccounts accounts, Action<Settings> save, bool canOpenWindow,
-  TimeProvider time, TimeZoneInfo timeZone, TextReader input, TextWriter output)
+  TimeProvider time, TimeZoneInfo windowsTimeZone, IReadOnlyList<TimeZoneInfo> timeZones, TextReader input, TextWriter output)
 {
+  private const int MostTimeZones = 20;
+
   /// <summary>The parent has ended the input, for example with Ctrl+Z.</summary>
   private sealed class EndedException : Exception;
 
@@ -32,6 +35,10 @@ internal sealed class Setup(
       if (await FindChildrenAsync(cancellationToken) is not { } children)
       {
         return false;
+      }
+      if (settings.TimeZone is null)
+      {
+        settings = ChooseTimeZone(settings);
       }
       if (settings.Assignments.Count == 0)
       {
@@ -48,6 +55,8 @@ internal sealed class Setup(
           choices.Add(new($"Change whom {assignment.Account.Name} follows", () => ChangeAsync(settings, assignment, children, cancellationToken)));
           choices.Add(new($"Remove {assignment.Account.Name}", () => Task.FromResult(Remove(settings, assignment))));
         }
+        output.WriteLine($"  Time zone: {settings.FindTimeZone()!.DisplayName}");
+        choices.Add(new("Change the time zone", () => Task.FromResult(ChooseTimeZone(settings))));
         choices.Add(new("Sign in with another Google account", async () =>
         {
           children = await SignInAgainAsync(cancellationToken) ?? children;
@@ -131,6 +140,36 @@ internal sealed class Setup(
     return await SignInAsync(startOver: true, cancellationToken) ? await FindChildrenAsync(cancellationToken) : null;
   }
 
+  /// <summary>Family Link only says hours, and a child could move them by changing the time zone of Windows.</summary>
+  private Settings ChooseTimeZone(Settings settings)
+  {
+    output.WriteLine();
+    output.WriteLine("The hours in Family Link apply in one time zone, which stays the same when somebody changes the one of Windows.");
+    TimeZoneInfo? chosen = null;
+    while (chosen is null)
+    {
+      output.WriteLine($"Windows uses {windowsTimeZone.DisplayName} now.");
+      chosen = Confirm("Is that right?", yesByDefault: true) ? windowsTimeZone : FindTimeZone();
+    }
+    var changed = settings with { TimeZone = chosen.Id };
+    save(changed);
+    return changed;
+  }
+
+  private TimeZoneInfo? FindTimeZone()
+  {
+    while (true)
+    {
+      var part = Ask("A part of its name, such as a city: ");
+      var found = timeZones.Where(z => z.DisplayName.Contains(part, StringComparison.OrdinalIgnoreCase) || z.Id.Contains(part, StringComparison.OrdinalIgnoreCase)).ToList();
+      if (found.Count is > 0 and <= MostTimeZones)
+      {
+        return Choose("Which one is it?", found, z => z.DisplayName, "None of these");
+      }
+      output.WriteLine(found.Count == 0 ? "No time zone has that in its name. Try another city in the same time zone." : "Too many time zones have that in their name.");
+    }
+  }
+
   private async Task<Settings> AddAsync(Settings settings, IReadOnlyList<Child> children, CancellationToken cancellationToken)
   {
     var free = accounts.List().Where(a => !settings.Assignments.Any(s => IsSame(s.Account.Id, a.Id))).ToList();
@@ -202,7 +241,7 @@ internal sealed class Setup(
   {
     save(settings);
     output.WriteLine("Saved. This is what applies now:");
-    await new DryRun(settings with { Assignments = [changed] }, reader, timeZone, output).ReadAsync(time.GetUtcNow(), cancellationToken);
+    await new DryRun(settings with { Assignments = [changed] }, reader, settings.FindTimeZone()!, output).ReadAsync(time.GetUtcNow(), cancellationToken);
     return settings;
   }
 

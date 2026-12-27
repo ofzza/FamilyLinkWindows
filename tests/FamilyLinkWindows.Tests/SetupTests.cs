@@ -25,14 +25,20 @@ public sealed class SetupTests
   private async Task<bool> Run(Settings settings, bool canOpenWindow, params string[] answers)
   {
     using var stop = new CancellationTokenSource();
-    var setup = new Setup(_reader, new FakeAccounts(), s => _saved = s, canOpenWindow, new FakeTime(At(18), At(19), stop), Zagreb,
+    var setup = new Setup(_reader, new FakeAccounts(), s => _saved = s, canOpenWindow, new FakeTime(At(18), At(19), stop), Zagreb, Zones,
       new StringReader(string.Join('\n', answers)), _output);
     return await setup.RunAsync(settings, TestContext.Current.CancellationToken);
   }
 
-  private Task<bool> Run(params string[] answers) => Run(new(), canOpenWindow: true, answers);
+  private static readonly TimeZoneInfo Tokyo = TimeZoneInfo.CreateCustomTimeZone("Asia/Tokyo", TimeSpan.FromHours(9), "(UTC+09:00) Osaka, Sapporo, Tokyo", null);
+  private static readonly TimeZoneInfo[] Zones = [Zagreb, Tokyo, .. Enumerable.Range(1, 21).Select(i => TimeZoneInfo.CreateCustomTimeZone($"Zone {i}", TimeSpan.FromMinutes(i), $"Somewhere {i}", null))];
 
-  private static Settings WithAnasPhone => new() { ReadEveryMinutes = 7, Assignments = [AnasPhone with { Enforce = new() { SchoolTime = true } }] };
+  /// <summary>The time zone is confirmed already, except in the tests about it.</summary>
+  private static Settings Empty => new() { TimeZone = Zagreb.Id };
+
+  private Task<bool> Run(params string[] answers) => Run(Empty, canOpenWindow: true, answers);
+
+  private static Settings WithAnasPhone => Empty with { ReadEveryMinutes = 7, Assignments = [AnasPhone with { Enforce = new() { SchoolTime = true } }] };
 
   [Fact]
   public async Task TheFirstTime_ItAsksForAccountChildAndDevice_AndShowsWhatApplies()
@@ -89,7 +95,7 @@ public sealed class SetupTests
   {
     _reader.Problem = new(ReadProblem.SignedOut, "The Google sign-in has expired.");
 
-    Assert.False(await Run(new(), canOpenWindow: false));
+    Assert.False(await Run(Empty, canOpenWindow: false));
 
     Assert.Contains("Run --setup at the PC itself.", Output, StringComparison.Ordinal);
     Assert.Empty(_reader.SignIns);
@@ -98,7 +104,7 @@ public sealed class SetupTests
   [Fact]
   public async Task WithoutAWindow_EverythingElseWorks()
   {
-    Assert.True(await Run(new(), canOpenWindow: false, "1", "1", "1", "0"));
+    Assert.True(await Run(Empty, canOpenWindow: false, "1", "1", "1", "0"));
     Assert.Single(_saved!.Assignments);
   }
 
@@ -184,7 +190,7 @@ public sealed class SetupTests
     _reader.OnSignIn = () => _reader.Children = [FakeReader.Ivo];
 
     // Sign in again, then add an account: Ivo is now the only child.
-    Assert.True(await Run(WithAnasPhone, canOpenWindow: true, "4", "y", "1", "1", "y", "1", "1", "0"));
+    Assert.True(await Run(WithAnasPhone, canOpenWindow: true, "5", "y", "1", "1", "y", "1", "1", "0"));
 
     Assert.Equal([true], _reader.SignIns);
     Assert.Equal(["Ana", "Ivo"], _saved!.Assignments.Select(a => a.Child.Name));
@@ -211,7 +217,7 @@ public sealed class SetupTests
     Assert.True(await Run("1", "1", "1", "0"));
 
     Assert.Single(_saved!.Assignments);
-    Assert.Contains("the rules cannot be read: Family Link does not answer.", Output, StringComparison.Ordinal);
+    Assert.Contains("the rules were never read. Family Link does not answer.", Output, StringComparison.Ordinal);
   }
 
   [Fact]
@@ -228,5 +234,39 @@ public sealed class SetupTests
     Assert.True(await Run("1", "1", "1"));
     Assert.Single(_saved!.Assignments);
     Assert.False(await Run("1"));
+  }
+
+  /// <summary>Also asked when everything else was set up with an earlier version.</summary>
+  [Fact]
+  public async Task TheTimeZone_IsAskedFirst_AndOnlyOnce()
+  {
+    Assert.True(await Run(WithAnasPhone with { TimeZone = null }, canOpenWindow: true, "", "0"));
+
+    Assert.Equal(Zagreb.Id, _saved!.TimeZone);
+    Assert.Single(_saved.Assignments);
+    Assert.Contains($"Windows uses {Zagreb.DisplayName} now.", Output, StringComparison.Ordinal);
+
+    _output.GetStringBuilder().Clear();
+    await Run(_saved, canOpenWindow: true, "0");
+    Assert.DoesNotContain("Is that right?", Output, StringComparison.Ordinal);
+  }
+
+  [Fact]
+  public async Task AnotherTimeZone_IsFoundByACity()
+  {
+    Assert.True(await Run(WithAnasPhone with { TimeZone = null }, canOpenWindow: true, "n", "", "somewhere", "nowhere", "tokyo", "1", "0"));
+
+    Assert.Equal("Asia/Tokyo", _saved!.TimeZone);
+    Assert.Contains("No time zone has that in its name.", Output, StringComparison.Ordinal);
+    Assert.Equal(2, Output.Split("Too many time zones").Length - 1);
+  }
+
+  [Fact]
+  public async Task TheTimeZone_CanBeChangedLater()
+  {
+    Assert.True(await Run(WithAnasPhone, canOpenWindow: true, "4", "n", "tokyo", "0", "n", "tokyo", "1", "0"));
+
+    Assert.Equal("Asia/Tokyo", _saved!.TimeZone);
+    Assert.Contains($"Time zone: {Zagreb.DisplayName}", Output, StringComparison.Ordinal);
   }
 }

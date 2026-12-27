@@ -1,0 +1,93 @@
+namespace FamilyLink.Core.Tests;
+
+public sealed class KnownRulesTests
+{
+  private static readonly ScreenTimePolicy Policy = new(TimeZoneInfo.Utc);
+  private static readonly GracePeriods Periods = new(Offline: TimeSpan.FromHours(48), NeedsParent: TimeSpan.FromHours(24));
+  private static readonly ScreenTimeRules Bedtime = new()
+  {
+    BedtimeOn = true,
+    Windows = [.. Enum.GetValues<DayOfWeek>().Select(d => new WeeklyWindow(ScheduleKind.Bedtime, d, new(22, 0), new(7, 0)))],
+  };
+
+  private static DateTimeOffset At(int day, int hour, int minute = 0) => new(2026, 12, day, hour, minute, 0, TimeSpan.Zero);
+
+  private static readonly KnownRules Read = new(new(), At(20, 12));
+
+  private static AccessDecision Evaluate(KnownRules known, DateTimeOffset now, GracePeriods? periods = null) =>
+    Policy.Evaluate(known, periods ?? Periods, new(TimeSpan.Zero), now);
+
+  [Fact]
+  public void WithoutAFailure_NoGracePeriodRuns_HoweverOldTheRulesAre()
+  {
+    Assert.Null(Read.GraceEnds(Periods));
+    Assert.Equal(new(true, AccessReason.NoRestriction, null), Evaluate(Read, At(31, 12)));
+  }
+
+  [Fact]
+  public void TheFirstFailure_StartsIt_AndLaterOnesDoNotMoveIt()
+  {
+    var known = Read.Failed(At(20, 13), needsParent: false).Failed(At(21, 13), needsParent: false);
+
+    Assert.Equal(At(22, 13), known.GraceEnds(Periods));
+  }
+
+  /// <summary>Unplugging the network must not turn a short grace period into a long one.</summary>
+  [Fact]
+  public void OnceAParentIsNeeded_GoingOfflineChangesNothing()
+  {
+    var known = Read.Failed(At(20, 13), needsParent: true).Failed(At(20, 14), needsParent: false);
+
+    Assert.True(known.NeedsParent);
+    Assert.Equal(At(21, 13), known.GraceEnds(Periods));
+    Assert.Equal(At(21, 13), known.GraceEnds(Periods with { Offline = null }));
+  }
+
+  [Fact]
+  public void WhenAParentIsNeededLater_TheStartStays()
+  {
+    var known = Read.Failed(At(20, 13), needsParent: false).Failed(At(21, 6), needsParent: true);
+
+    Assert.Equal(At(21, 13), known.GraceEnds(Periods));
+  }
+
+  [Fact]
+  public void ItLocksExactlyAtTheEnd_WhateverTheRulesSay()
+  {
+    var known = (Read with { Rules = new() { Action = new ParentAction.Bonus(At(21, 12), TimeSpan.FromHours(5)) } }).Failed(At(20, 13), needsParent: true);
+
+    Assert.Equal(new(true, AccessReason.BonusTime, At(21, 13)), Evaluate(known, At(21, 13).AddTicks(-1)));
+    Assert.Equal(new(false, AccessReason.RulesTooOld, null), Evaluate(known, At(21, 13)));
+  }
+
+  [Fact]
+  public void TheRulesDecide_WhenTheyChangeBeforeTheEnd()
+  {
+    var known = (Read with { Rules = Bedtime }).Failed(At(20, 13), needsParent: true);
+
+    Assert.Equal(new(true, AccessReason.NoRestriction, At(20, 22)), Evaluate(known, At(20, 14)));
+    Assert.Equal(new(false, AccessReason.Bedtime, At(21, 7)), Evaluate(known, At(20, 23)));
+  }
+
+  /// <summary>It stays locked after such a bedtime, so naming its end would promise something wrong.</summary>
+  [Fact]
+  public void ALockThatRunsIntoTheEnd_HasNoKnownEnd()
+  {
+    var known = (Read with { Rules = Bedtime }).Failed(At(20, 3), needsParent: true);
+
+    Assert.Equal(new(false, AccessReason.Bedtime, null), Evaluate(known, At(20, 23)));
+  }
+
+  [Fact]
+  public void AnUnlimitedGracePeriod_NeverEnds()
+  {
+    var known = Read.Failed(At(1, 0), needsParent: false);
+
+    Assert.Null(known.GraceEnds(Periods with { Offline = null }));
+    Assert.True(Evaluate(known, At(31, 0), Periods with { Offline = null }).Allowed);
+  }
+
+  [Fact]
+  public void WithoutAGracePeriod_ItLocksAtTheFirstFailure() =>
+    Assert.Equal(AccessReason.RulesTooOld, Evaluate(Read.Failed(At(20, 13), needsParent: false), At(20, 13), new(TimeSpan.Zero, TimeSpan.Zero)).Reason);
+}

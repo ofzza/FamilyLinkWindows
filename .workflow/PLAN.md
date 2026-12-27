@@ -218,7 +218,7 @@ Split into four steps, each planned when the one before it is done:
 | Step | What                                                                                | State   |
 | ---- | ----------------------------------------------------------------------------------- | ------- |
 | 4.1  | [Reading and dry run by hand](#step-41-reading-and-dry-run-by-hand), with `--setup` | Done    |
-| 4.2  | [Saved rules and the grace period](#step-42-saved-rules-and-the-grace-period)       | Current |
+| 4.2  | [Saved rules and the grace period](#step-42-saved-rules-and-the-grace-period)       | Done    |
 | 4.3  | Two services: one that runs the browser, and one that decides                       | Outline |
 | 4.4  | The other accounts for the browser                                                  | Outline |
 
@@ -275,7 +275,7 @@ Split into four steps, each planned when the one before it is done:
 
 ### Step 4.2: saved rules and the grace period
 
-**Status:** approved on 2026-12-27.
+**Status:** done on 2026-12-27.
 
 **Goal:** when the rules cannot be read, the last known ones keep applying for a while, and then the PC would lock. Still a dry run by hand. Serves must-haves 8 and 21 of the specification, and settles the pitfall "The time zone moves the rules".
 
@@ -304,6 +304,12 @@ Split into four steps, each planned when the one before it is done:
 - The time zone in `--setup`, and that the time zone of Windows makes no difference afterwards.
 - Updated: the READMEs, and the glossary with **Grace period**: how long the last known rules keep applying when they cannot be read.
 
+**Built on 2026-12-27**, and tried in the virtual machine with a real account: the time zone, an outage, the same end after starting again, and the recovery. The end of a grace period was only tested automatically. What came up:
+
+- Without a network, the hidden browser keeps running between the attempts. Starting it takes about 8 seconds, which would happen every minute otherwise.
+- The browser's error page could interrupt the next attempt, so a failed attempt is followed by a fresh page.
+- While reading fails, only changes are shown, not every attempt.
+
 **Works when**, in the virtual machine, unplugging the network shows the last known rules with the end of the grace period, that end is the same after starting the program again, a short grace period ends in "would lock", and plugging the network back in returns to normal within a minute.
 
 **Open points of part 4**
@@ -318,7 +324,7 @@ Split into four steps, each planned when the one before it is done:
 
 - [ ] The library has `--purge`, and protected directories for each service. The browser's sign-in and the settings belong there, and `--uninstall` follows must-have 17 (for step 4.3).
 - [ ] Does Google name a daily limit for today when the weekly ones are off? The device keeps an old one then, so it is ignored for now (for part 7).
-- [ ] Pitfall taken from the specification: "The time zone moves the rules". Decided on 2026-12-27, to be built in step 4.2: `--setup` shows the time zone of the PC, asks whether it is right, and saves it. Rejected: blocking standard users from changing it, as that changes a policy of the whole PC, and following Windows as it is.
+- [x] Pitfall taken from the specification: "The time zone moves the rules". Decided on 2026-12-27, and built in step 4.2: `--setup` shows the time zone of the PC, asks whether it is right, and saves it. Rejected: blocking standard users from changing it, as that changes a policy of the whole PC, and following Windows as it is.
 
 ## Known open issues
 

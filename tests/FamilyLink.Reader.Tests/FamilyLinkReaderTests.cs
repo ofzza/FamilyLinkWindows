@@ -10,7 +10,7 @@ public sealed class FamilyLinkReaderTests : IDisposable
   [Fact]
   public async Task BeforeTheFirstSignIn_NoBrowserIsStarted()
   {
-    await using var reader = new FamilyLinkReader("does-not-exist", Path.Combine(_profile, "new"), Answers.Zagreb);
+    await using var reader = new FamilyLinkReader("does-not-exist", Path.Combine(_profile, "new"));
 
     var problem = await Assert.ThrowsAsync<FamilyLinkException>(() => reader.ListChildrenAsync(TestContext.Current.CancellationToken));
 
@@ -20,7 +20,7 @@ public sealed class FamilyLinkReaderTests : IDisposable
   [Fact]
   public async Task AWindowThatCannotBeOpened_IsReported()
   {
-    await using var reader = new FamilyLinkReader(Path.Combine(_profile, "does-not-exist"), Path.Combine(_profile, "new"), Answers.Zagreb);
+    await using var reader = new FamilyLinkReader(Path.Combine(_profile, "does-not-exist"), Path.Combine(_profile, "new"));
 
     var problem = await Assert.ThrowsAsync<FamilyLinkException>(() => reader.SignInAsync(startOver: false, TestContext.Current.CancellationToken));
 

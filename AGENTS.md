@@ -95,6 +95,7 @@ There is no `.editorconfig` in this repository. Follow the surrounding code.
 - **Google's answers are not documented, and are lists without names.** `src/FamilyLink.Reader/README.md` describes what is known. Anything unknown has to be refused with its place, never skipped, and never shown. `ChangedAnswerTests` replaces every part of an answer to make sure of it.
 - **Use `net10.0`, not `net10.0-windows`,** so that the tests also run on Ubuntu. Code that needs Windows is marked with `SupportedOSPlatform`.
 - **`dotnet sln add` also adds the projects that a project refers to,** so it adds `DotNetSelfManagedService` to the solution. Remove it again.
+- **The version in `LastRules.cs` has to change with the form of the rules** in `FamilyLink.Core`. An old file would otherwise be read without what is new, and rules would be missing until the next read.
 - **App usage arrives late.** Settings and locks show up within seconds, but per-app usage has been seen to lag by about 40 minutes.
 - **Never write a parent's Google cookies or tokens anywhere.** Requests run inside the signed-in browser page, so the code never needs to copy them. Never commit real account ids, device ids, names or captured answers either.
 - `.gitignore` ignores `.vscode/` but re-includes `settings.json`, `tasks.json`, `launch.json` and `extensions.json`. Any other `.vscode/` file must be re-included there before it can be committed.

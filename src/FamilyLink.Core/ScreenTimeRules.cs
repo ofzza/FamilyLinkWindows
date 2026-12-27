@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace FamilyLink.Core;
 
 public enum ScheduleKind { Bedtime, SchoolTime }
@@ -9,6 +11,10 @@ public sealed record WeeklyWindow(ScheduleKind Kind, DayOfWeek Day, TimeOnly Sta
 public sealed record ScheduleChange(ScheduleKind Kind, DateOnly Date, bool On, TimeOnly? Start = null, TimeOnly? End = null);
 
 /// <summary>What a parent last did to the device by hand. Google keeps one such action per device.</summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
+[JsonDerivedType(typeof(Lock), "lock")]
+[JsonDerivedType(typeof(Unlock), "unlock")]
+[JsonDerivedType(typeof(Bonus), "bonus")]
 public abstract record ParentAction
 {
   private ParentAction() { }

@@ -4,7 +4,7 @@ Applies a child's Google Family Link screen-time rules to a Windows PC. The PC f
 
 > **Unofficial and experimental.** Google offers no public Family Link API. This project uses the same private one as the Family Link website, which can change without notice, and using it may breach Google's terms of service. It is not affiliated with Google.
 
-**Status:** early development. It reads the rules from Family Link, and shows what the PC would do. Nothing locks a PC yet, and it cannot be installed.
+**Status:** early development. It reads the rules from Family Link, keeps the last known ones while that does not work, and shows what the PC would do. Nothing locks a PC yet, and it cannot be installed.
 
 ---
 

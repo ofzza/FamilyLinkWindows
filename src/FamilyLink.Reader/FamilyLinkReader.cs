@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using FamilyLink.Core;
 using Microsoft.Playwright;
 
@@ -13,8 +14,7 @@ namespace FamilyLink.Reader;
 /// </summary>
 /// <param name="browserPath">The installed Edge or Chrome.</param>
 /// <param name="profileDirectory">Where the browser keeps the parent's session. Nobody else may be able to read it.</param>
-/// <param name="timeZone">The time zone that the hours in the rules are meant in.</param>
-public sealed class FamilyLinkReader(string browserPath, string profileDirectory, TimeZoneInfo timeZone) : IFamilyLinkReader
+public sealed partial class FamilyLinkReader(string browserPath, string profileDirectory) : IFamilyLinkReader
 {
   private const string Url = "https://familylink.google.com/";
   private const string Json = "application/json";
@@ -28,6 +28,9 @@ public sealed class FamilyLinkReader(string browserPath, string profileDirectory
 
   private IPlaywright? _playwright;
   private IBrowserContext? _browser;
+
+  /// <summary>Whether the page shows an error of the browser instead of Family Link.</summary>
+  private bool _isPageBroken;
 
   /// <summary>Lets a test answer instead of Google.</summary>
   internal Func<IBrowserContext, Task>? BrowserStarted { get; init; }
@@ -46,7 +49,7 @@ public sealed class FamilyLinkReader(string browserPath, string profileDirectory
     return [.. children.Zip(devices, (child, answer) => child with { Devices = Family.Devices(answer) })];
   }
 
-  public async Task<IReadOnlyDictionary<string, ScreenTimeRules>> ReadRulesAsync(string childId, DateTimeOffset now, CancellationToken cancellationToken = default)
+  public async Task<IReadOnlyDictionary<string, ScreenTimeRules>> ReadRulesAsync(string childId, DateTimeOffset now, TimeZoneInfo timeZone, CancellationToken cancellationToken = default)
   {
     var child = Uri.EscapeDataString(childId);
     string[] schoolTime = ["capabilities", "TIME_LIMIT_CLIENT_CAPABILITY_SCHOOLTIME"];
@@ -96,7 +99,7 @@ public sealed class FamilyLinkReader(string browserPath, string profileDirectory
     var browser = await OpenAsync(cancellationToken);
     try
     {
-      var page = browser.Pages.Count > 0 ? browser.Pages[0] : await browser.NewPageAsync();
+      var page = await FindPageAsync(browser);
       // Loading the page each time lets Google renew the session, as it does for a normal visitor.
       var response = await page.GotoAsync(Url, new() { WaitUntil = WaitUntilState.Load, Timeout = (float)PageTimeout.TotalMilliseconds }).WaitAsync(cancellationToken);
       CheckPage(new(page.Url), response?.Status);
@@ -107,7 +110,12 @@ public sealed class FamilyLinkReader(string browserPath, string profileDirectory
     }
     catch (Exception e) when (e is PlaywrightException or TimeoutException)
     {
-      // The browser itself may have died, so the next read starts a new one.
+      // Without a network, the browser itself is fine. Otherwise it may have died, so the next read starts a new one.
+      if (NetworkError().Match(e.Message) is { Success: true } error)
+      {
+        _isPageBroken = true;
+        throw new FamilyLinkException(ReadProblem.Unreachable, $"There is no connection to Family Link ({error.Value}).", e);
+      }
       await CloseAsync();
       throw new FamilyLinkException(ReadProblem.Unreachable, $"The Family Link page could not be loaded: {FirstLine(e)}", e);
     }
@@ -116,6 +124,24 @@ public sealed class FamilyLinkReader(string browserPath, string profileDirectory
       await CloseAsync();
       throw;
     }
+  }
+
+  private async Task<IPage> FindPageAsync(IBrowserContext browser)
+  {
+    if (browser.Pages.Count > 0 && !_isPageBroken)
+    {
+      return browser.Pages[0];
+    }
+    // The browser may still be loading its own error page, which would interrupt the next attempt. The new page comes
+    // first, as a browser can end with its last page.
+    var broken = browser.Pages.ToList();
+    var page = await browser.NewPageAsync();
+    foreach (var old in broken)
+    {
+      await old.CloseAsync();
+    }
+    _isPageBroken = false;
+    return page;
   }
 
   internal static void CheckPage(Uri page, int? status)
@@ -182,7 +208,7 @@ public sealed class FamilyLinkReader(string browserPath, string profileDirectory
   private async Task CloseAsync()
   {
     var (browser, playwright) = (_browser, _playwright);
-    (_browser, _playwright) = (null, null);
+    (_browser, _playwright, _isPageBroken) = (null, null, false);
     try
     {
       if (browser is not null)
@@ -196,6 +222,10 @@ public sealed class FamilyLinkReader(string browserPath, string profileDirectory
     }
     playwright?.Dispose();
   }
+
+  /// <summary>The browser's own name for what is wrong with the network, which can be looked up.</summary>
+  [GeneratedRegex("ERR_[A-Z_]+")]
+  private static partial Regex NetworkError();
 
   // The lines after it are Playwright's own log.
   private static string FirstLine(Exception e) => e.Message.Split('\n')[0].TrimEnd();

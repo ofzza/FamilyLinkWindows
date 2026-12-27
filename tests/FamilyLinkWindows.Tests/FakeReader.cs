@@ -19,14 +19,17 @@ internal sealed class FakeReader : IFamilyLinkReader
   /// <summary>What happens while the window is open.</summary>
   public Action OnSignIn { get; set; } = () => { };
   public List<bool> SignIns { get; } = [];
+  /// <summary>What happens before a read, by its time.</summary>
+  public Action<DateTimeOffset> OnRead { get; set; } = _ => { };
   public List<string> Reads { get; } = [];
 
   public Task<IReadOnlyList<Child>> ListChildrenAsync(CancellationToken cancellationToken = default) =>
     Problem is { } problem && ProblemOnlyFor is null ? throw problem : Task.FromResult(Children);
 
-  public Task<IReadOnlyDictionary<string, ScreenTimeRules>> ReadRulesAsync(string childId, DateTimeOffset now, CancellationToken cancellationToken = default)
+  public Task<IReadOnlyDictionary<string, ScreenTimeRules>> ReadRulesAsync(string childId, DateTimeOffset now, TimeZoneInfo timeZone, CancellationToken cancellationToken = default)
   {
     Reads.Add(childId);
+    OnRead(now);
     return Problem is { } problem && (ProblemOnlyFor ?? childId) == childId
       ? throw problem
       : Task.FromResult<IReadOnlyDictionary<string, ScreenTimeRules>>(Rules);

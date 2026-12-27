@@ -48,12 +48,28 @@ internal sealed record Assignment(Named Account, Named Child, Named FollowedDevi
   public Enforcement Enforce { get; init; } = new();
 }
 
+/// <summary>How many hours the last known rules keep applying when they cannot be read. <see langword="null"/> is unlimited.</summary>
+internal sealed record GracePeriodSettings
+{
+  public const int Longest = 365 * 24;
+
+  /// <summary>While Family Link cannot be reached.</summary>
+  public int? OfflineHours { get; init; } = 24;
+
+  /// <summary>When it only works again once a parent does something, such as signing in.</summary>
+  public int? NeedsParentHours { get; init; } = 24;
+
+  public GracePeriods ToPeriods() => new(Hours(OfflineHours), Hours(NeedsParentHours));
+
+  private static TimeSpan? Hours(int? hours) => hours is { } h ? TimeSpan.FromHours(h) : null;
+}
+
 /// <summary>What the parent has set up, kept in a file that can also be changed by hand.</summary>
 internal sealed record Settings
 {
   private const int LongestInterval = 24 * 60;
 
-  private static readonly JsonSerializerOptions Format = new(JsonSerializerDefaults.Web)
+  internal static readonly JsonSerializerOptions Format = new(JsonSerializerDefaults.Web)
   {
     WriteIndented = true,
     // Names stay readable. The file is never part of a web page.
@@ -70,7 +86,17 @@ internal sealed record Settings
 
   public BrowserKind Browser { get; init; } = BrowserKind.Edge;
 
+  /// <summary>
+  /// The time zone that Family Link's hours apply in, as Windows calls it, or <see langword="null"/> while nobody has
+  /// confirmed one. The one of Windows does not count, as a child can change it.
+  /// </summary>
+  public string? TimeZone { get; init; }
+
+  public GracePeriodSettings GracePeriod { get; init; } = new();
+
   public IReadOnlyList<Assignment> Assignments { get; init; } = [];
+
+  public TimeZoneInfo? FindTimeZone() => TimeZone is null ? null : TimeZoneInfo.FindSystemTimeZoneById(TimeZone);
 
   /// <returns>The settings in the file, or new ones when there is none yet.</returns>
   /// <exception cref="SettingsException">The file cannot be read, or does not make sense.</exception>
@@ -96,12 +122,9 @@ internal sealed record Settings
   public void Save(string path)
   {
     Check();
-    var temporary = path + ".new";
     try
     {
-      // Replacing the file at once means that it is never half written.
-      File.WriteAllText(temporary, JsonSerializer.Serialize(this, Format));
-      File.Move(temporary, path, overwrite: true);
+      WriteFile(path, this);
     }
     catch (Exception e) when (e is IOException or UnauthorizedAccessException)
     {
@@ -109,11 +132,27 @@ internal sealed record Settings
     }
   }
 
+  /// <summary>Replaces a file at once, so that it is never half written.</summary>
+  internal static void WriteFile<T>(string path, T content)
+  {
+    var temporary = path + ".new";
+    File.WriteAllText(temporary, JsonSerializer.Serialize(content, Format));
+    File.Move(temporary, path, overwrite: true);
+  }
+
   private void Check()
   {
     if (ReadEveryMinutes is < 1 or > LongestInterval)
     {
       throw new SettingsException($"readEveryMinutes has to be 1 to {LongestInterval}.");
+    }
+    if (TimeZone is not null && !TimeZoneInfo.TryFindSystemTimeZoneById(TimeZone, out _))
+    {
+      throw new SettingsException($"the time zone {TimeZone} is not known.");
+    }
+    if (new[] { GracePeriod.OfflineHours, GracePeriod.NeedsParentHours }.Any(h => h is < 0 or > GracePeriodSettings.Longest))
+    {
+      throw new SettingsException($"the hours of gracePeriod have to be 0 to {GracePeriodSettings.Longest}, or null for unlimited.");
     }
     if (Assignments.GroupBy(a => a.Account.Id, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
     {

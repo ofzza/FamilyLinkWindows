@@ -11,7 +11,7 @@ public sealed class ReadingTests : BrowserTest
     await using var reader = Reader(Family);
 
     var child = Assert.Single(await reader.ListChildrenAsync(TestContext.Current.CancellationToken));
-    var rules = await reader.ReadRulesAsync(child.Id, Answers.Now, TestContext.Current.CancellationToken);
+    var rules = await reader.ReadRulesAsync(child.Id, Answers.Now, Answers.Zagreb, TestContext.Current.CancellationToken);
 
     Assert.Equal("Ana", child.Name);
     Assert.Equal([new("device-phone", "Phone 1")], child.Devices);
@@ -53,7 +53,7 @@ public sealed class RefusedAnswerTests : BrowserTest
     })
     {
       status = next;
-      var found = await Assert.ThrowsAsync<FamilyLinkException>(() => reader.ReadRulesAsync("child-1", Answers.Now, TestContext.Current.CancellationToken));
+      var found = await Assert.ThrowsAsync<FamilyLinkException>(() => reader.ReadRulesAsync("child-1", Answers.Now, Answers.Zagreb, TestContext.Current.CancellationToken));
       Assert.Equal(problem, found.Problem);
       Assert.Contains($"HTTP {next}", found.Message, StringComparison.Ordinal);
       Assert.DoesNotContain("child-1", found.Message, StringComparison.Ordinal);
@@ -97,5 +97,27 @@ public sealed class RestartTests : BrowserTest
 
     Assert.Equal(ReadProblem.Unreachable, problem.Problem);
     Assert.Single(await reader.ListChildrenAsync(TestContext.Current.CancellationToken));
+  }
+}
+
+public sealed class OfflineTests : BrowserTest
+{
+  /// <summary>It tries again every minute then, and starting a browser each time would keep a slow PC busy.</summary>
+  [BrowserFact]
+  public async Task WithoutANetwork_TheBrowserStays_AndWorksAgainAfterwards()
+  {
+    var (starts, isOffline) = (0, true);
+    await using var reader = Reader(Family, onStarted: _ => starts++, isOffline: () => isOffline);
+
+    for (var attempt = 0; attempt < 5; attempt++)
+    {
+      var problem = await Assert.ThrowsAsync<FamilyLinkException>(() => reader.ListChildrenAsync(TestContext.Current.CancellationToken));
+      Assert.Equal(ReadProblem.Unreachable, problem.Problem);
+      Assert.Equal("There is no connection to Family Link (ERR_INTERNET_DISCONNECTED).", problem.Message);
+    }
+    isOffline = false;
+
+    Assert.Single(await reader.ListChildrenAsync(TestContext.Current.CancellationToken));
+    Assert.Equal(1, starts);
   }
 }

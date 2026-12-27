@@ -43,6 +43,7 @@ Terms used across code, comments and documentation. Use them as defined here. A 
 | Assignment      | A Windows account, with the child and the followed device it belongs to |
 | Dry run         | Running without locking anything, and only showing what would happen    |
 | Followed device | The child's Family Link device whose rules the PC applies               |
+| Grace period    | How long the last known rules keep applying when they cannot be read    |
 
 <!-- <@ofzza/repo-skill:contribute> Managed by the repo skill: this tag marks where its Workflow section starts. -->
 

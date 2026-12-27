@@ -5,9 +5,12 @@ Decides whether a device may be used at a given moment, why, and until when. It 
 | File                  |                                                                                                             |
 | --------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `ScreenTimeRules.cs`  | The input: weekly schedules, changes for one date, limits, parent actions                                   |
+| `KnownRules.cs`       | The last known rules, and how long they keep applying when they cannot be read                              |
 | `ScreenTimePolicy.cs` | `ScreenTimePolicy.Evaluate`, which turns rules, usage and a time into an `AccessDecision`, and `DailyLimit` |
 
-What decides, from strongest to weakest:
+`KnownRules.cs` adds rules that may be old: when they cannot be read, a grace period runs from the first failed read, and afterwards nothing is allowed until they can be read again. There are two lengths, for being offline and for when a parent has to do something. Once a parent is needed, going offline does not change that.
+
+What decides, from strongest to weakest, before a grace period has ended:
 
 1. A parent's lock.
 2. Bonus time that is still running.

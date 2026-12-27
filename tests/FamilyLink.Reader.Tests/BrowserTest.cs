@@ -40,8 +40,8 @@ public abstract class BrowserTest : IDisposable
 
   protected sealed record Answer(string Body, int Status = 200);
 
-  protected FamilyLinkReader Reader(Func<string, Answer?> answer, bool isSignedIn = true, string page = Page, Action<IBrowserContext>? onStarted = null) =>
-    new(OperatingSystem.IsWindows() ? Browser.Find(BrowserKind.Edge)! : "", _profile, Answers.Zagreb)
+  protected FamilyLinkReader Reader(Func<string, Answer?> answer, bool isSignedIn = true, string page = Page, Action<IBrowserContext>? onStarted = null, Func<bool>? isOffline = null) =>
+    new(OperatingSystem.IsWindows() ? Browser.Find(BrowserKind.Edge)! : "", _profile)
     {
       BrowserStarted = async browser =>
       {
@@ -53,6 +53,11 @@ public abstract class BrowserTest : IDisposable
         await browser.RouteAsync("**/*", async route =>
         {
           var url = new Uri(route.Request.Url);
+          if (isOffline?.Invoke() == true)
+          {
+            await route.AbortAsync("internetdisconnected");
+            return;
+          }
           if (url.Host == "familylink.google.com")
           {
             await route.FulfillAsync(new() { ContentType = "text/html", Body = page });
@@ -98,7 +103,7 @@ public abstract class BrowserTest : IDisposable
   {
     await using (reader)
     {
-      return await Assert.ThrowsAsync<FamilyLinkException>(() => reader.ReadRulesAsync("child-1", Answers.Now, TestContext.Current.CancellationToken));
+      return await Assert.ThrowsAsync<FamilyLinkException>(() => reader.ReadRulesAsync("child-1", Answers.Now, Answers.Zagreb, TestContext.Current.CancellationToken));
     }
   }
 }

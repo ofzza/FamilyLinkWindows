@@ -1,6 +1,6 @@
 namespace FamilyLink.Core;
 
-public enum AccessReason { NoRestriction, BonusTime, LockedByParent, Bedtime, SchoolTime, DailyLimitReached }
+public enum AccessReason { NoRestriction, BonusTime, LockedByParent, Bedtime, SchoolTime, DailyLimitReached, RulesTooOld }
 
 /// <param name="Until">When this decision ends if nothing else changes; null if it has no known end.</param>
 public sealed record AccessDecision(bool Allowed, AccessReason Reason, DateTimeOffset? Until);
@@ -26,6 +26,26 @@ public sealed class ScreenTimePolicy(TimeZoneInfo timeZone)
 
   /// <summary>The daily limit that applies now, or <see langword="null"/> when there is none.</summary>
   public TimeSpan? DailyLimit(ScreenTimeRules rules, DateTimeOffset now) => LimitOn(rules, LimitDay(rules, now));
+
+  /// <summary>
+  /// The same for rules that may be old: they apply until their grace period ends, and then nothing is allowed until
+  /// they can be read again.
+  /// </summary>
+  public AccessDecision Evaluate(KnownRules known, GracePeriods periods, ScreenTimeUsage usage, DateTimeOffset now)
+  {
+    var end = known.GraceEnds(periods);
+    if (end <= now)
+    {
+      return new(false, AccessReason.RulesTooOld, null);
+    }
+    var decision = Evaluate(known.Rules, usage, now);
+    if (end is null || decision.Until <= end)
+    {
+      return decision;
+    }
+    // What is locked by then stays locked.
+    return decision with { Until = decision.Allowed ? end : null };
+  }
 
   public AccessDecision Evaluate(ScreenTimeRules rules, ScreenTimeUsage usage, DateTimeOffset now)
   {

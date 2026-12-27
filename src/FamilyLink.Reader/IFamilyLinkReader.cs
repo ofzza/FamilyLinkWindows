@@ -20,8 +20,12 @@ public interface IFamilyLinkReader : IAsyncDisposable
   Task<IReadOnlyList<Child>> ListChildrenAsync(CancellationToken cancellationToken = default);
 
   /// <summary>Reads the rules that apply to each device of a child, by the id of the device.</summary>
+  /// <param name="childId">The child, from <see cref="ListChildrenAsync"/>.</param>
+  /// <param name="now">The time of the read.</param>
+  /// <param name="timeZone">The time zone that the hours in the rules are meant in, as Family Link does not say.</param>
+  /// <param name="cancellationToken">Ends the read.</param>
   /// <exception cref="FamilyLinkException">Family Link could not be read, or not everything in its answer is understood.</exception>
-  Task<IReadOnlyDictionary<string, ScreenTimeRules>> ReadRulesAsync(string childId, DateTimeOffset now, CancellationToken cancellationToken = default);
+  Task<IReadOnlyDictionary<string, ScreenTimeRules>> ReadRulesAsync(string childId, DateTimeOffset now, TimeZoneInfo timeZone, CancellationToken cancellationToken = default);
 
   /// <summary>Opens a window in which the parent signs in to Google, and waits until it is closed.</summary>
   /// <param name="startOver">Forgets the current sign-in first, to use another Google account.</param>

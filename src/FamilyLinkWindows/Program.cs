@@ -48,12 +48,17 @@ void AddDryRun(HostApplicationBuilder builder)
   {
     throw new InvalidOperationException("no Windows account is set up yet. Use --setup.");
   }
+  var timeZone = settings.FindTimeZone() ?? throw new InvalidOperationException("the time zone is not set yet. Use --setup.");
+  if (!timeZone.HasSameRules(TimeZoneInfo.Local))
+  {
+    Console.WriteLine($"Windows uses another time zone now. The rules still apply in {timeZone.DisplayName}, which --setup can change.");
+  }
   // Only what the dry run says matters here, not how the host is doing.
   builder.Logging.AddFilter("Microsoft", LogLevel.Warning);
   var reader = CreateReader(settings, data);
   // Only what the host creates itself is closed at the end, and the hidden browser has to be.
   builder.Services.AddSingleton<IFamilyLinkReader>(_ => reader);
-  builder.Services.AddSingleton(services => new DryRun(settings, services.GetRequiredService<IFamilyLinkReader>(), TimeZoneInfo.Local, Console.Out));
+  builder.Services.AddSingleton(services => new DryRun(settings, services.GetRequiredService<IFamilyLinkReader>(), timeZone, Console.Out, new LastRules(data.LastRulesFile)));
   builder.Services.AddHostedService<DryRunService>();
 }
 
@@ -67,7 +72,7 @@ static async Task<int> SetUpAsync()
     // Windows shows nothing of what runs in session 0, which is also where SSH puts its commands.
     using var process = Process.GetCurrentProcess();
     var setup = new Setup(reader, new WindowsAccounts(), s => s.Save(data.SettingsFile), process.SessionId != 0,
-      TimeProvider.System, TimeZoneInfo.Local, Console.In, Console.Out);
+      TimeProvider.System, TimeZoneInfo.Local, TimeZoneInfo.GetSystemTimeZones(), Console.In, Console.Out);
     return await setup.RunAsync(settings, CancellationToken.None) ? 0 : Failed;
   }
   catch (SettingsException e)
@@ -79,7 +84,7 @@ static async Task<int> SetUpAsync()
 
 static FamilyLinkReader CreateReader(Settings settings, DataDirectory data) =>
   new(Browser.Find(settings.Browser) ?? throw new SettingsException($"{settings.Browser} is not installed. The settings in {data.SettingsFile} can name another browser."),
-    data.BrowserProfile(settings.Browser), TimeZoneInfo.Local);
+    data.BrowserProfile(settings.Browser));
 
 static bool IsFlag(string argument, string name) =>
   new[] { $"--{name}", $"/{name}" }.Contains(argument, StringComparer.OrdinalIgnoreCase);

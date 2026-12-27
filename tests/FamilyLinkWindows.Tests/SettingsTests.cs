@@ -24,12 +24,17 @@ public sealed class SettingsTests : IDisposable
   [Fact]
   public void TheFile_CanBeReadAndChangedByHand()
   {
-    new Settings { Assignments = [DryRunTests.AnasPhone with { Child = new("child-ana", "Šime") }] }.Save(File);
+    new Settings { TimeZone = "Europe/Zagreb", Assignments = [DryRunTests.AnasPhone with { Child = new("child-ana", "Šime") }] }.Save(File);
 
     Assert.Equal("""
       {
         "readEveryMinutes": 5,
         "browser": "edge",
+        "timeZone": "Europe/Zagreb",
+        "gracePeriod": {
+          "offlineHours": 24,
+          "needsParentHours": 24
+        },
         "assignments": [
           {
             "account": {
@@ -80,6 +85,11 @@ public sealed class SettingsTests : IDisposable
   [InlineData("""{ "readEveryMinutes": "5" }""")]
   [InlineData("""{ "browser": "firefox" }""")]
   [InlineData("""{ "assignments": null }""")]
+  [InlineData("""{ "timeZone": "Zagreb" }""")]
+  [InlineData("""{ "gracePeriod": null }""")]
+  [InlineData("""{ "gracePeriod": { "offlineHours": -1 } }""")]
+  [InlineData("""{ "gracePeriod": { "needsParentHours": 8761 } }""")]
+  [InlineData("""{ "gracePeriod": { "needsParentHours": "unlimited" } }""")]
   [InlineData("""{ "assignments": [{ "child": { "id": "1", "name": "Ana" } }] }""")]
   public void AFileThatMakesNoSense_IsRefused(string text)
   {
@@ -87,6 +97,14 @@ public sealed class SettingsTests : IDisposable
 
     Assert.Contains(File, Assert.Throws<SettingsException>(() => Settings.Load(File)).Message, StringComparison.Ordinal);
     Assert.Equal(text, System.IO.File.ReadAllText(File));
+  }
+
+  [Fact]
+  public void AGracePeriod_CanBeUnlimited()
+  {
+    System.IO.File.WriteAllText(File, """{ "gracePeriod": { "offlineHours": null } }""");
+
+    Assert.Equal(new(null, TimeSpan.FromHours(24)), Settings.Load(File).GracePeriod.ToPeriods());
   }
 
   /// <summary>Otherwise it would be up to chance which of the two rules apply.</summary>

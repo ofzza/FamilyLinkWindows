@@ -26,6 +26,8 @@ internal sealed class DataDirectory : IDisposable
 
   public string SettingsFile => Path.Combine(_path, "settings.json");
 
+  public string LastRulesFile => Path.Combine(_path, "last-rules.json");
+
   /// <summary>One browser cannot read the profile of another.</summary>
   public string BrowserProfile(BrowserKind browser) => Path.Combine(_path, $"browser-{browser.ToString().ToLowerInvariant()}");
 

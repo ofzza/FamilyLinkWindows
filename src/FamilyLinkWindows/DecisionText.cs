@@ -4,28 +4,45 @@ using FamilyLink.Core;
 namespace FamilyLinkWindows;
 
 /// <summary>Says in words what the PC would do.</summary>
-internal sealed class DecisionText(ScreenTimePolicy policy, TimeZoneInfo timeZone)
+internal sealed class DecisionText(ScreenTimePolicy policy, GracePeriods periods, TimeZoneInfo timeZone)
 {
   // The time on the PC is not counted yet, so the daily limit is shown on its own.
   private static readonly ScreenTimeUsage NotCounted = new(TimeSpan.Zero);
   private const int MostSteps = 20;
 
   /// <returns>The text, and when it stops being right if nothing else changes.</returns>
-  public (string Text, DateTimeOffset? Until) Describe(ScreenTimeRules rules, DateTimeOffset now)
+  public (string Text, DateTimeOffset? Until) Describe(KnownRules known, DateTimeOffset now)
   {
-    var withoutLimit = rules with { DailyLimits = new Dictionary<DayOfWeek, int>(), DailyLimitChanges = new Dictionary<DateOnly, int>() };
-    var decision = policy.Evaluate(withoutLimit, NotCounted, now);
-    var limit = policy.DailyLimit(rules, now) is { } time ? $". Daily limit of {time.TotalMinutes:0} minutes, which is not applied yet" : "";
-    return ((decision.Allowed ? Allowed(withoutLimit, decision, now) : $"would lock: {Reason(decision, now)}") + limit, decision.Until);
+    var withoutLimit = known with
+    {
+      Rules = known.Rules with { DailyLimits = new Dictionary<DayOfWeek, int>(), DailyLimitChanges = new Dictionary<DateOnly, int>() },
+    };
+    var decision = policy.Evaluate(withoutLimit, periods, NotCounted, now);
+    var text = decision.Allowed ? Allowed(withoutLimit, decision, now) : $"would lock: {Reason(decision, now)}";
+    if (decision.Reason != AccessReason.RulesTooOld && policy.DailyLimit(known.Rules, now) is { } limit)
+    {
+      text += $". Daily limit of {limit.TotalMinutes:0} minutes, which is not applied yet";
+    }
+    var graceEnds = known.GraceEnds(periods);
+    return (text, graceEnds > now && !(decision.Until < graceEnds) ? graceEnds : decision.Until);
   }
 
-  private string Allowed(ScreenTimeRules rules, AccessDecision decision, DateTimeOffset now)
+  /// <summary>Leaves out the day only for today and the coming morning, when nobody would take it for another day.</summary>
+  public string Clock(DateTimeOffset moment, DateTimeOffset now)
+  {
+    var local = TimeZoneInfo.ConvertTime(moment, timeZone);
+    var days = (local.Date - TimeZoneInfo.ConvertTime(now, timeZone).Date).Days;
+    var format = days == 0 || days == 1 && local.Hour < 12 ? "HH:mm" : Math.Abs(days) < 7 ? "dddd HH:mm" : "d MMMM yyyy HH:mm";
+    return local.ToString(format, CultureInfo.InvariantCulture);
+  }
+
+  private string Allowed(KnownRules known, AccessDecision decision, DateTimeOffset now)
   {
     var text = decision.Reason == AccessReason.BonusTime ? "allowed, with bonus time" : "allowed";
     // The end of bonus time only matters when a restriction follows.
     for (var step = 0; step < MostSteps && decision is { Allowed: true, Until: { } until }; step++)
     {
-      decision = policy.Evaluate(rules, NotCounted, until);
+      decision = policy.Evaluate(known, periods, NotCounted, until);
       if (!decision.Allowed)
       {
         return $"{text} until {Clock(until, now)}, then {Reason(decision, now)}";
@@ -37,15 +54,12 @@ internal sealed class DecisionText(ScreenTimePolicy policy, TimeZoneInfo timeZon
   private string Reason(AccessDecision decision, DateTimeOffset now) => decision.Reason switch
   {
     AccessReason.LockedByParent => "locked by a parent, until a parent unlocks it",
-    AccessReason.Bedtime => $"bedtime until {Clock(decision.Until!.Value, now)}",
-    AccessReason.SchoolTime => $"school time until {Clock(decision.Until!.Value, now)}",
+    AccessReason.Bedtime => "bedtime" + Until(decision, now),
+    AccessReason.SchoolTime => "school time" + Until(decision, now),
+    AccessReason.RulesTooOld => "locked until the rules can be read again",
     _ => throw new InvalidOperationException($"{decision.Reason} is not a reason to lock here."),
   };
 
-  /// <summary>Names the day only when it is not clear.</summary>
-  private string Clock(DateTimeOffset moment, DateTimeOffset now)
-  {
-    var local = TimeZoneInfo.ConvertTime(moment, timeZone);
-    return local.ToString(moment - now < TimeSpan.FromHours(24) ? "HH:mm" : "dddd HH:mm", CultureInfo.InvariantCulture);
-  }
+  /// <summary>Without an end when the grace period is over before that, as it stays locked then.</summary>
+  private string Until(AccessDecision decision, DateTimeOffset now) => decision.Until is { } until ? $" until {Clock(until, now)}" : "";
 }

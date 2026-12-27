@@ -3,11 +3,11 @@
 Reads the time limits of supervised children from Google Family Link, and turns them into the rules of [`FamilyLink.Core`](../FamilyLink.Core/README.md). It never changes anything in Family Link.
 
 ```csharp
-await using var reader = new FamilyLinkReader(Browser.Find(BrowserKind.Edge)!, profileDirectory, TimeZoneInfo.Local);
+await using var reader = new FamilyLinkReader(Browser.Find(BrowserKind.Edge)!, profileDirectory);
 await reader.SignInAsync(startOver: false); // opens a window, and waits until the parent has closed it
 foreach (var child in await reader.ListChildrenAsync())
 {
-  var rules = await reader.ReadRulesAsync(child.Id, DateTimeOffset.Now); // by the id of the device
+  var rules = await reader.ReadRulesAsync(child.Id, DateTimeOffset.Now, TimeZoneInfo.Local); // by the id of the device
 }
 ```
 
