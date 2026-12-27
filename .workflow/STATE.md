@@ -2,7 +2,7 @@
 
 ## Next session: start here
 
-Implementation stage. We plan, implement and test one part at a time. Parts 1 and 2, the spikes on the hidden browser and on locking, are done. So is part 3, the reusable service, in its own repository, `../DotNetSelfManagedService`. The library is finished, except for publishing it, which waits until this application is almost done. Step 4.1 (reading and dry run by hand) is done. Step 4.2 (saved rules and the grace period) is done. Next step: plan step 4.3 (two services: one that runs the browser, and one that decides), starting with its open points.
+Implementation stage. We plan, implement and test one part at a time. Parts 1 and 2, the spikes on the hidden browser and on locking, are done. So is part 3, the reusable service, in its own repository, `../DotNetSelfManagedService`. The library is finished, except for publishing it, which waits until this application is almost done. Step 4.1 (reading and dry run by hand) is done. Step 4.2 (saved rules and the grace period) is done. Next step: build step 4.3 (the reader as a service), which is approved. Nothing of it is built yet.
 
 ## Open questions
 
@@ -41,3 +41,4 @@ Nothing.
 - 2026-12-27: step 4.1 done, and tried in the virtual machine with a real account: "Approve and commit". The time zone will be saved by `--setup`, in step 4.2.
 - 2026-12-27: plan for step 4.2 approved: "Approve and commit".
 - 2026-12-27: step 4.2 done, and tried in the virtual machine with a real account: "Approve and commit".
+- 2026-12-27: plan for step 4.3 approved, with the outline of 4.4: "Approve and commit". Must-have 17 revised, as a Google sign-in cannot outlive its Windows user: "Approve".

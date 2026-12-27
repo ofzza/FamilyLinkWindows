@@ -213,14 +213,15 @@ return await ServiceProgram.RunAsync(args, new()
 
 ## Part 4: Service in dry run
 
-Split into four steps, each planned when the one before it is done:
+Split into five steps, each planned when the one before it is done:
 
-| Step | What                                                                                | State   |
-| ---- | ----------------------------------------------------------------------------------- | ------- |
-| 4.1  | [Reading and dry run by hand](#step-41-reading-and-dry-run-by-hand), with `--setup` | Done    |
-| 4.2  | [Saved rules and the grace period](#step-42-saved-rules-and-the-grace-period)       | Done    |
-| 4.3  | Two services: one that runs the browser, and one that decides                       | Outline |
-| 4.4  | The other accounts for the browser                                                  | Outline |
+| Step | What                                                                                        | State   |
+| ---- | ------------------------------------------------------------------------------------------- | ------- |
+| 4.1  | [Reading and dry run by hand](#step-41-reading-and-dry-run-by-hand), with `--setup`         | Done    |
+| 4.2  | [Saved rules and the grace period](#step-42-saved-rules-and-the-grace-period)               | Done    |
+| 4.3  | [The reader as a service](#step-43-the-reader-as-a-service), with a Windows user of its own | Current |
+| 4.4  | [The decider](#step-44-the-decider)                                                         | Outline |
+| 4.5  | The other accounts for the browser                                                          | Outline |
 
 ### Step 4.1: reading and dry run by hand
 
@@ -312,17 +313,71 @@ Split into four steps, each planned when the one before it is done:
 
 **Works when**, in the virtual machine, unplugging the network shows the last known rules with the end of the grace period, that end is the same after starting the program again, a short grace period ends in "would lock", and plugging the network back in returns to normal within a minute.
 
+### Step 4.3: the reader as a service
+
+**Status:** approved on 2026-12-27.
+
+**Goal:** the program can be installed, reads Family Link in the background under a Windows user of its own, is set up with `--setup`, and can be uninstalled again. It still locks nothing. Serves must-haves 3, 14, 15 and 17 of the specification.
+
+**Agreed for steps 4.3 and 4.4** on 2026-12-27:
+
+- Two services: the **reader** runs the browser with few rights, and the **decider** decides with full rights.
+- The reader passes the rules on through a file in the protected directory of the services. Only the reader writes it. Rejected: a direct connection, which needs its own protocol while the rules would still have to be saved.
+- Every attempt to read leaves a sign of life in that file, so that the decider notices a reader that has stopped.
+- `--install` comes first, then `--setup` in a terminal with administrator rights. Until then, nothing is restricted. Rejected: `--install` asking everything, as a sign-in that fails halfway leaves it unclear what is installed.
+- What the services do is in the Windows event log, whenever it changes, and in `--setup`. Rejected: a text file, as a service with full rights should not write where a limited user can change files.
+
+**Decisions**
+
+- **Definition:** a `ProgramDefinition` from the start, with the service `reader`, as the library refuses an update from one service to several. The services cannot be installed separately.
+- **The user** is called `FamilyLinkWindows`: standard, with a random password that is only passed to Windows, and not offered on the sign-in screen. Its description marks it as created by this application. If a user of that name exists without the mark, installing fails. With the mark, it is used again. Created in `getAccount` of `ServiceAccount.Custom`.
+- **An update** keeps the user, the sign-in and the settings.
+- **Settings** are in `settings.json` in the shared directory, the browser profile, `last-rules.json` and `family.json` in the working directory of the services. By hand, everything stays in `%LOCALAPPDATA%\FamilyLinkWindows`, with its own settings and sign-in.
+- **`family.json`** holds the children, their addresses and devices, for `--setup`. The reader writes it when it starts, and then once a day. Only the reader can open the sign-in, so `--setup` cannot read Family Link itself.
+- **`--setup`** sets up the installed service when there is one, and otherwise what runs by hand. Without administrator rights, it says what is needed and changes nothing. After each change, it restarts the reader and waits for its first read, for up to 2 minutes.
+- **Signing in** follows `sign-in.ps1` of part 1: stop the reader, set a new random password for the user and the service, delete the browser profile, open the window as that user, wait until it is closed, and start the reader. Every sign-in starts from scratch, as the new password makes the old one unreadable.
+- **The user of the browser** is never offered as a child's account.
+- **The event log** gets a source of its own when installing, as a limited user cannot register one. The reader reports there when it starts, and when reading fails or works again. It never writes names, ids or anything from an answer.
+- **`--uninstall`** stops everything that runs as the user, and deletes the browser profile at once. It asks about the settings, see must-have 17. Windows only lets go of the user's own folder after a restart, so it switches the user off, and leaves a single task for the next start of Windows that deletes the folder, the user and itself. Running `--uninstall` again after the restart does the same if needed, or says that everything is gone.
+- **Must-have 17 changes:** the sign-in is always deleted, as a new installation could not read it anyway.
+
+**Fragile**
+
+- The task at the next start of Windows is new and not tried yet. The simpler alternative is to ask the parent to run `--uninstall` again after the restart. Settled by the tests in the virtual machine: if it is not reliable, the simpler way stays.
+
+**Changes to a PC:** one user, one service, one source in the event log, a folder in `Program Files` and one in `ProgramData`, and after `--uninstall` a task until the next restart. So it is only installed in the virtual machine and on GitHub, never on the parent's own PC.
+
+**Tests and documentation**
+
+- Without Windows: the reader's loop, both files, what `--setup` does with and without administrator rights, and the order of the steps when signing in and uninstalling, each with a failure in between.
+- On GitHub and in the virtual machine, with real services: installing, updating, uninstalling and installing again. The user is standard and marked, another user of that name is left alone, the reader starts and reports that nobody has signed in, and nothing is left behind except the user's folder until the restart.
+- By hand in the virtual machine: the sign-in, `--setup`, what `Child` can open or stop, a restart, uninstalling and the restart after it.
+- Updated: the READMEs, `AGENTS.md`, and the glossary with **Reader**: the service that reads Family Link through the browser, with few rights.
+
+**Works when**, in the virtual machine, a parent installs it, signs in and sets it up, the event log and `--setup` show that it reads, it still does after a restart, `Child` can neither open its files nor stop it, and after `--uninstall` and a restart nothing is left.
+
+**Code to start from:** `.workflow/.temp/spike-browser-service/scripts/` (user, rights, sign-in and removal), and `Setup.cs`, `LastRules.cs` and `DryRun.cs` of `FamilyLinkWindows`.
+
+### Step 4.4: the decider
+
+**Status:** outline. Planned when step 4.3 is done.
+
+- Reads the rules from the reader's file and decides, still as a dry run. It never writes into a directory that the reader can change.
+- **When the reader stops completely**, the grace period starts at its last sign of life. After Windows has started, the reader gets 10 minutes to report. Accepted: a PC that was off for long can then lock straight away when the reader is broken. Rejected: starting when the decider notices, as every restart would give another 24 hours.
+- Decisions go into the event log whenever they change, and `--setup` shows them.
+- Open: by hand, the program is one process that reads and decides. How does that fit with a definition of two services?
+
 **Open points of part 4**
 
-- [ ] The account that runs the browser, chosen when installing: a new limited user (the default), an existing account, or the parent's own (`self`). An account that does not exist, or a wrong password, makes the installation fail, and never leads to a new user silently. The account's name is shown before its password is asked for, in a window. Only a user that this application created is ever deleted.
-- [ ] Does the hidden browser work in a service that runs as an administrator? Only tested with a limited user. Needs a spike before `self` is offered.
-- [ ] Windows keeps the profile of a service's account in use until the PC is restarted, even after the service is removed. Deleting the user earlier leaves a folder behind that Windows no longer knows about. So `--uninstall` cannot remove the browser's user and its Google sign-in right away. How to finish that after a restart, and what to tell the parent?
+- [ ] (For step 4.5, except for the new user of step 4.3.) The account that runs the browser, chosen when installing: a new limited user (the default), an existing account, or the parent's own (`self`). An account that does not exist, or a wrong password, makes the installation fail, and never leads to a new user silently. The account's name is shown before its password is asked for, in a window. Only a user that this application created is ever deleted.
+- [ ] Does the hidden browser work in a service that runs as an administrator? Only tested with a limited user. Needs a spike before `self` is offered (for step 4.5).
+- [x] Windows keeps the profile of a service's account in use until the PC is restarted, even after the service is removed. Deleting the user earlier leaves a folder behind that Windows no longer knows about. So `--uninstall` cannot remove the browser's user and its Google sign-in right away. How to finish that after a restart, and what to tell the parent? See step 4.3.
   - Answered on 2026-12-26, details follow with the plan: the Google sign-in is in the application's own folder, and is deleted right away. Windows removes the user by itself after the next restart. `--uninstall` says so, and can be run again to check that it is gone, or to finish it.
 - [x] Split into steps: 4.1 reading and dry run by hand, 4.2 saved rules and the grace period, 4.3 two services, 4.4 the other accounts. Any order is fine (2026-12-26).
 - [x] `--setup` signs in, lists the children and their devices, and lets the parent choose by number. It stays as an alternative once the parent's app exists, so that a parent can also act from a remote terminal, such as SSH (2026-12-26). The Google sign-in itself needs a window, so what is possible without one? Everything else, see step 4.1.
 - [x] The settings hold several Windows accounts from the start, each following its own child and device. Tested with one child for now (2026-12-26).
 
-- [ ] The library has `--purge`, and protected directories for each service. The browser's sign-in and the settings belong there, and `--uninstall` follows must-have 17 (for step 4.3).
+- [x] The library has `--purge`, and protected directories for each service. The browser's sign-in and the settings belong there, and `--uninstall` follows must-have 17 (for step 4.3). See step 4.3.
 - [ ] Does Google name a daily limit for today when the weekly ones are off? The device keeps an old one then, so it is ignored for now (for part 7).
 - [x] Pitfall taken from the specification: "The time zone moves the rules". Decided on 2026-12-27, and built in step 4.2: `--setup` shows the time zone of the PC, asks whether it is right, and saves it. Rejected: blocking standard users from changing it, as that changes a policy of the whole PC, and following Windows as it is.
 

@@ -75,6 +75,12 @@ xUnit v3 (`xunit.v3`, `xunit.runner.visualstudio` and `Microsoft.NET.Test.Sdk`),
 - No test may install the program or change Windows on a developer's PC. Those only run on GitHub (`GITHUB_ACTIONS`).
 - Tests must be deterministic across machines and runtimes: use `CultureInfo.InvariantCulture`, never an unseeded `System.Random`, and never depend on the current time, the time zone or `Environment.NewLine`.
 
+### Testing on Windows from WSL
+
+- Tests marked for Windows are skipped on Linux, so run both. Copy both repositories, without `bin` and `obj`, next to each other into `.workflow/.temp/<topic>/build/`, and build and test there with `powershell.exe -NoProfile -Command "dotnet test --solution FamilyLinkWindows.slnx -c Release"`. Build in a copy for Linux too, as both would share `obj` otherwise.
+- `dotnet publish src/FamilyLinkWindows -c Release -o <topic folder>/app` makes the program for a test by hand in the virtual machine.
+- On Linux, never set `TMPDIR` to a long path for `dotnet test`: its pipes go there, and their paths can have 108 characters at most.
+
 ## Code style
 
 There is no `.editorconfig` in this repository. Follow the surrounding code.

@@ -1,6 +1,6 @@
 # Specification
 
-**Status:** approved on 2026-12-25. Must-have 3 revised and approved on 2026-12-26. Must-have 17 revised and approved on 2026-12-27.
+**Status:** approved on 2026-12-25. Must-have 3 revised and approved on 2026-12-26. Must-have 17 revised and approved on 2026-12-27. Must-have 17 revised again and approved on 2026-12-27.
 
 ## Idea
 
@@ -24,7 +24,7 @@ A Windows application that applies a child's Google Family Link screen-time rule
 14. **One program, service or command line.** It detects how it was started. As a service, it does its work. From the command line it does the same work, unless given one of `--install`, `--uninstall`, `--start`, `--stop`, `--restart` or `--status`.
 15. **Safe on the command line.** Run by hand, it is a dry run by default, and it never runs alongside the service. It uses its own settings and Google sign-in, as it runs under another account.
 16. **Installs itself completely.** `--install` asks for administrator approval, copies everything to `Program Files`, so that the child cannot replace the files, and sets up the service, the child's app and the parent's app. Failures are always shown.
-17. **Uninstalls cleanly.** `--uninstall` asks whether to delete the settings and the Google sign-in too, unless `--purge` already says so. When it cannot ask, it keeps them, and says where they are and that `--uninstall --purge` deletes them.
+17. **Uninstalls cleanly.** `--uninstall` always deletes the Google sign-in and the Windows user that this application created. It asks whether to delete the settings too, unless `--purge` already says so. When it cannot ask, it keeps them, and says where they are and that `--uninstall --purge` deletes them.
 18. **Child's app.** Sits in the tray of the child's session, shows warnings and notices whether the PC is in use. The service starts it at sign-in, and again if it is ended.
 19. **Parent's app.** Starts with the parent's Windows account and sits in the tray. It shows the state without administrator rights, and Windows asks for approval when something is changed. This works from an administrator account, and from a standard one with an administrator's password.
 20. **Ask a parent.** From the child's app, a parent can grant more time today, or pause a restriction until a set time, by entering a PIN. The service checks the PIN, and blocks guessing after a few wrong tries. Settings, the Google sign-in, changing the PIN, stopping and uninstalling always need the Windows administrator prompt instead.
