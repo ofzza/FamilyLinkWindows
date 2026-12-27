@@ -63,7 +63,8 @@ Built for one family's own PCs first, with simple setup from the command line an
 - **Starting an app in the child's session needs high privileges**, and so may locking it. A browser should not run with those, so the two have to be kept apart. Taken by part 2 of the plan.
 - **Late usage data.** Settings arrive within seconds, but app usage was seen 20 to 41 minutes late, and the device's own total stood still for over 40 minutes. This limits how exact shared app time can be.
 - **The followed device can disappear.** If the PC follows an unused device, Google may drop it, or a parent may remove it.
-- **Unverified rules.** Bonus time and an active daily limit follow other projects' findings and have not been checked against a real account.
+- **Unverified rules.** An active daily limit follows other projects' findings and has not been checked against a real account. Bonus time was, on 2026-12-27.
+- **The time zone moves the rules.** Family Link only sends hours, and Windows normally lets standard users change the time zone. A child could move bedtime that way. Taken by part 4 of the plan.
 
 ## Decisions
 

@@ -38,9 +38,11 @@ Every project lives in its own directory under `src/` or `tests/`, is registered
 
 Terms used across code, comments and documentation. Use them as defined here. A new concept is added to this list in the change that introduces it (an agent proposes it first, see [WORKFLOW.md](./WORKFLOW.md) › "Glossary").
 
-| Term  | Meaning |
-| ----- | ------- |
-| _TBD_ | _TBD_   |
+| Term            | Meaning                                                                 |
+| --------------- | ----------------------------------------------------------------------- |
+| Assignment      | A Windows account, with the child and the followed device it belongs to |
+| Dry run         | Running without locking anything, and only showing what would happen    |
+| Followed device | The child's Family Link device whose rules the PC applies               |
 
 <!-- <@ofzza/repo-skill:contribute> Managed by the repo skill: this tag marks where its Workflow section starts. -->
 

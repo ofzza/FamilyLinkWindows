@@ -159,4 +159,19 @@ public sealed class ScreenTimePolicyTests
     var decision = Policy.Evaluate(rules, Unused, At(28, 23, month: 3));
     Assert.Equal(new DateTimeOffset(2026, 3, 29, 7, 30, 0, TimeSpan.FromHours(2)), decision.Until);
   }
+
+  [Fact]
+  public void The_daily_limit_is_the_one_of_the_day_that_has_not_been_reset_yet()
+  {
+    var rules = Rules with
+    {
+      LimitResetsAt = new(4, 0),
+      DailyLimits = new Dictionary<DayOfWeek, int> { [DayOfWeek.Friday] = 60, [DayOfWeek.Saturday] = 90 },
+      DailyLimitChanges = new Dictionary<DateOnly, int> { [new(2026, 12, 26)] = 30 },
+    };
+
+    Assert.Equal(TimeSpan.FromMinutes(60), Policy.DailyLimit(rules, At(26, 3)));
+    Assert.Equal(TimeSpan.FromMinutes(30), Policy.DailyLimit(rules, At(26, 4)));
+    Assert.Null(Policy.DailyLimit(rules, At(27, 12)));
+  }
 }

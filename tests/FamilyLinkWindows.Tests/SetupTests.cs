@@ -1,0 +1,232 @@
+using FamilyLink.Core;
+using FamilyLink.Reader;
+using static FamilyLinkWindows.Tests.DryRunTests;
+
+namespace FamilyLinkWindows.Tests;
+
+public sealed class SetupTests
+{
+  private sealed class FakeAccounts : IWindowsAccounts
+  {
+    public IReadOnlyList<WindowsAccount> List() =>
+    [
+      new("S-1-5-21-1-1-1-1001", "kid", "Ana Example", IsAdministrator: false),
+      new("S-1-5-21-1-1-1-1000", "parent", null, IsAdministrator: true),
+    ];
+  }
+
+  private readonly FakeReader _reader = new();
+  private readonly StringWriter _output = new();
+  private Settings? _saved;
+
+  private string Output => _output.ToString();
+
+  /// <summary>Answers the questions in turn. After the last answer, the input ends.</summary>
+  private async Task<bool> Run(Settings settings, bool canOpenWindow, params string[] answers)
+  {
+    using var stop = new CancellationTokenSource();
+    var setup = new Setup(_reader, new FakeAccounts(), s => _saved = s, canOpenWindow, new FakeTime(At(18), At(19), stop), Zagreb,
+      new StringReader(string.Join('\n', answers)), _output);
+    return await setup.RunAsync(settings, TestContext.Current.CancellationToken);
+  }
+
+  private Task<bool> Run(params string[] answers) => Run(new(), canOpenWindow: true, answers);
+
+  private static Settings WithAnasPhone => new() { ReadEveryMinutes = 7, Assignments = [AnasPhone with { Enforce = new() { SchoolTime = true } }] };
+
+  [Fact]
+  public async Task TheFirstTime_ItAsksForAccountChildAndDevice_AndShowsWhatApplies()
+  {
+    _reader.Rules["ana-tablet"] = new() { Action = new ParentAction.Lock() };
+
+    Assert.True(await Run("1", "1", "2", "0"));
+
+    Assert.Equal([new(new("S-1-5-21-1-1-1-1001", "kid"), new("child-ana", "Ana"), new("ana-tablet", "Tablet 2"))], _saved!.Assignments);
+    Assert.Contains("  1  kid (Ana Example)", Output, StringComparison.Ordinal);
+    Assert.Contains("18:00  kid follows Tablet 2: would lock: locked by a parent", Output, StringComparison.Ordinal);
+    Assert.Contains("kid follows Tablet 2 of Ana", Output, StringComparison.Ordinal);
+    Assert.Empty(_reader.SignIns);
+  }
+
+  /// <summary>Two accounts can belong to the same child, and have almost the same name.</summary>
+  [Fact]
+  public async Task ChildrenWithSimilarNames_AreToldApartByTheirAddress()
+  {
+    _reader.Children = [FakeReader.Ana with { Email = "ana@example.com" }, FakeReader.Ivo];
+
+    await Run("1", "0", "0");
+
+    Assert.Contains("  1  Ana (ana@example.com)", Output, StringComparison.Ordinal);
+    Assert.Contains("  2  Ivo" + Environment.NewLine, Output, StringComparison.Ordinal);
+  }
+
+  [Fact]
+  public async Task WithoutASignIn_ItOpensTheWindow_AndContinuesAfterwards()
+  {
+    _reader.Problem = new(ReadProblem.SignedOut, "Nobody has signed in to Google yet.");
+    _reader.OnSignIn = () => _reader.Problem = null;
+
+    Assert.True(await Run("", "1", "2", "1", "0"));
+
+    Assert.Equal([false], _reader.SignIns);
+    Assert.Equal("Ivo", Assert.Single(_saved!.Assignments).Child.Name);
+  }
+
+  /// <summary>Closing the window too early happens easily.</summary>
+  [Fact]
+  public async Task ASignInThatDidNotWork_CanBeRepeated()
+  {
+    _reader.Problem = new(ReadProblem.SignedOut, "The Google sign-in has expired.");
+
+    Assert.False(await Run("y", "y", "n"));
+
+    Assert.Equal([false, false], _reader.SignIns);
+    Assert.Null(_saved);
+  }
+
+  [Fact]
+  public async Task WhereNoWindowCanBeOpened_ItSaysToSignInAtThePC()
+  {
+    _reader.Problem = new(ReadProblem.SignedOut, "The Google sign-in has expired.");
+
+    Assert.False(await Run(new(), canOpenWindow: false));
+
+    Assert.Contains("Run --setup at the PC itself.", Output, StringComparison.Ordinal);
+    Assert.Empty(_reader.SignIns);
+  }
+
+  [Fact]
+  public async Task WithoutAWindow_EverythingElseWorks()
+  {
+    Assert.True(await Run(new(), canOpenWindow: false, "1", "1", "1", "0"));
+    Assert.Single(_saved!.Assignments);
+  }
+
+  /// <summary>Signing in again would not help.</summary>
+  [Theory]
+  [InlineData(ReadProblem.Unreachable)]
+  [InlineData(ReadProblem.NotUnderstood)]
+  [InlineData(ReadProblem.BrowserFailed)]
+  public async Task AnotherProblem_EndsIt(ReadProblem problem)
+  {
+    _reader.Problem = new(problem, "Something is wrong.");
+
+    Assert.False(await Run());
+
+    Assert.Contains("Something is wrong.", Output, StringComparison.Ordinal);
+    Assert.Empty(_reader.SignIns);
+  }
+
+  [Fact]
+  public async Task AnAccountWithoutChildren_CanBeReplacedByAnother()
+  {
+    _reader.Children = [];
+    _reader.OnSignIn = () => _reader.Children = [FakeReader.Ivo];
+
+    Assert.True(await Run("y", "1", "1", "1", "0"));
+
+    Assert.Equal([true], _reader.SignIns);
+  }
+
+  [Fact]
+  public async Task AnAdministrator_IsOnlyUsedAfterAWarning()
+  {
+    Assert.False(await Run("2", "", "0"));
+    Assert.Null(_saved);
+    Assert.Contains("Warning: parent is an administrator", Output, StringComparison.Ordinal);
+
+    Assert.True(await Run("2", "y", "1", "1", "0"));
+    Assert.Equal("parent", Assert.Single(_saved!.Assignments).Account.Name);
+  }
+
+  [Fact]
+  public async Task AStandardAccount_GetsNoWarning()
+  {
+    await Run("1", "1", "1", "0");
+
+    Assert.DoesNotContain("Warning", Output, StringComparison.Ordinal);
+  }
+
+  /// <summary>What the parent has changed in the file has to survive.</summary>
+  [Fact]
+  public async Task AnotherDevice_CanBeChosen_WithoutLosingTheOtherSettings()
+  {
+    Assert.True(await Run(WithAnasPhone, canOpenWindow: true, "2", "2", "1", "0"));
+
+    var changed = Assert.Single(_saved!.Assignments);
+    Assert.Equal(("kid", "Ivo", "Phone 3"), (changed.Account.Name, changed.Child.Name, changed.FollowedDevice.Name));
+    Assert.True(changed.Enforce.SchoolTime);
+    Assert.Equal(7, _saved.ReadEveryMinutes);
+  }
+
+  [Fact]
+  public async Task AnAccount_IsOnlyRemovedAfterAYes()
+  {
+    Assert.True(await Run(WithAnasPhone, canOpenWindow: true, "3", "", "0"));
+    Assert.Null(_saved);
+
+    Assert.False(await Run(WithAnasPhone, canOpenWindow: true, "3", "y", "0"));
+    Assert.Empty(_saved!.Assignments);
+  }
+
+  [Fact]
+  public async Task AnAccountThatIsSetUp_IsNotOfferedAgain()
+  {
+    await Run(WithAnasPhone, canOpenWindow: true, "1", "0", "0");
+
+    Assert.DoesNotContain("  1  kid", Output, StringComparison.Ordinal);
+    Assert.Contains("  1  parent, an administrator", Output, StringComparison.Ordinal);
+  }
+
+  [Fact]
+  public async Task AnotherGoogleAccount_StartsOver()
+  {
+    _reader.OnSignIn = () => _reader.Children = [FakeReader.Ivo];
+
+    // Sign in again, then add an account: Ivo is now the only child.
+    Assert.True(await Run(WithAnasPhone, canOpenWindow: true, "4", "y", "1", "1", "y", "1", "1", "0"));
+
+    Assert.Equal([true], _reader.SignIns);
+    Assert.Equal(["Ana", "Ivo"], _saved!.Assignments.Select(a => a.Child.Name));
+  }
+
+  [Fact]
+  public async Task AChildWithoutDevices_CannotBeFollowed()
+  {
+    _reader.Children = [FakeReader.Ana with { Devices = [] }];
+
+    Assert.False(await Run("1", "1", "0"));
+
+    Assert.Contains("Ana has no device in Family Link", Output, StringComparison.Ordinal);
+    Assert.Null(_saved);
+  }
+
+  /// <summary>The choice is right, and Google may only be busy.</summary>
+  [Fact]
+  public async Task WhenTheRulesCannotBeRead_TheChoiceIsStillSaved()
+  {
+    _reader.Problem = new(ReadProblem.Unreachable, "Family Link does not answer.");
+    _reader.ProblemOnlyFor = "child-ana";
+
+    Assert.True(await Run("1", "1", "1", "0"));
+
+    Assert.Single(_saved!.Assignments);
+    Assert.Contains("the rules cannot be read: Family Link does not answer.", Output, StringComparison.Ordinal);
+  }
+
+  [Fact]
+  public async Task AWrongAnswer_IsAskedAgain()
+  {
+    Assert.True(await Run("", "kid", "-1", "9", "1", "1", "1", "0"));
+    Assert.Equal(4, Output.Split("Enter a number from 0 to 2.").Length - 1);
+  }
+
+  /// <summary>Ctrl+Z, or a terminal that is closed.</summary>
+  [Fact]
+  public async Task WhenTheInputEnds_WhatWasSavedStays()
+  {
+    Assert.True(await Run("1", "1", "1"));
+    Assert.Single(_saved!.Assignments);
+    Assert.False(await Run("1"));
+  }
+}

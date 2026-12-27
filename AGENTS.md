@@ -42,6 +42,7 @@ See [WORKFLOW.custom.md](./WORKFLOW.custom.md).
 
 ```
 FamilyLinkWindows.slnx     Solution (slnx format): /src/, /tests/ solution folders
+Directory.Build.props      Settings of every project: only Playwright's Windows files are copied
 global.json                Selects the test runner that xUnit v3 needs
 src/                       Library and application projects, one directory per project
 tests/                     Test projects, one per tested project (<Project>.Tests)
@@ -60,6 +61,7 @@ Each new project gets its own directory under `src/` or `tests/`, named after th
 ## Commands
 
 - `dotnet build FamilyLinkWindows.slnx`: builds everything.
+- `../DotNetSelfManagedService` has to be checked out next to this repository, as a project refers to it by path.
 - `dotnet test --solution FamilyLinkWindows.slnx`: runs every test project. A single project: `dotnet test --project tests/<Project>.Tests`.
 
 ## Testing
@@ -69,6 +71,8 @@ xUnit v3 (`xunit.v3`, `xunit.runner.visualstudio` and `Microsoft.NET.Test.Sdk`),
 - Each tested project gets its own test project, `tests/<Project>.Tests`, referencing it with a `ProjectReference`.
 - Test methods are named as a sentence split by underscores: `Subject_Behaviour` / `Subject_Behaviour_AndMore`, e.g. `AnEmptyInput_ProducesNothing`.
 - Tests carry comments explaining _why_ they exist when the name does not: a regression, an edge case, or a test guarding a gotcha (link it: `See AGENTS.md › <gotcha title>`).
+- A test in a real browser derives from `BrowserTest`, has a class of its own, so that they run at the same time, and is marked `[BrowserFact]`. It answers every request itself: no test may reach Google.
+- No test may install the program or change Windows on a developer's PC. Those only run on GitHub (`GITHUB_ACTIONS`).
 - Tests must be deterministic across machines and runtimes: use `CultureInfo.InvariantCulture`, never an unseeded `System.Random`, and never depend on the current time, the time zone or `Environment.NewLine`.
 
 ## Code style
@@ -88,6 +92,9 @@ There is no `.editorconfig` in this repository. Follow the surrounding code.
 - **A project not listed in `FamilyLinkWindows.slnx` is invisible to CI.** `dotnet build` and `dotnet test` run against the solution, so add every new project to it (`dotnet sln FamilyLinkWindows.slnx add <path> --solution-folder <src|tests>`).
 - **xUnit v3 needs the Microsoft.Testing.Platform runner**, which `global.json` selects. Without it, `dotnet test` fails on the .NET 10 SDK. With it, the solution is passed as `--solution <path>`, not as a bare argument.
 - **Family Link keeps listing schedules as on after they are switched off.** `appliedTimeLimits` shows a device's bedtime and school time even then. Only a change for today, or else the weekly switch, says whether one applies.
+- **Google's answers are not documented, and are lists without names.** `src/FamilyLink.Reader/README.md` describes what is known. Anything unknown has to be refused with its place, never skipped, and never shown. `ChangedAnswerTests` replaces every part of an answer to make sure of it.
+- **Use `net10.0`, not `net10.0-windows`,** so that the tests also run on Ubuntu. Code that needs Windows is marked with `SupportedOSPlatform`.
+- **`dotnet sln add` also adds the projects that a project refers to,** so it adds `DotNetSelfManagedService` to the solution. Remove it again.
 - **App usage arrives late.** Settings and locks show up within seconds, but per-app usage has been seen to lag by about 40 minutes.
 - **Never write a parent's Google cookies or tokens anywhere.** Requests run inside the signed-in browser page, so the code never needs to copy them. Never commit real account ids, device ids, names or captured answers either.
 - `.gitignore` ignores `.vscode/` but re-includes `settings.json`, `tasks.json`, `launch.json` and `extensions.json`. Any other `.vscode/` file must be re-included there before it can be committed.
@@ -95,7 +102,7 @@ There is no `.editorconfig` in this repository. Follow the surrounding code.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every pull request targeting `master` or `develop`, and on every push to either. It runs on an `[ubuntu-latest, windows-latest]` matrix with `fail-fast: false`. Steps: `dotnet restore FamilyLinkWindows.slnx` → `dotnet build -c Release --no-restore` → `dotnet test --solution FamilyLinkWindows.slnx -c Release --no-build`. In-progress runs are cancelled only for pull requests, never for `master`.
+`.github/workflows/ci.yml` runs on every pull request targeting `master` or `develop`, and on every push to either. It runs on an `[ubuntu-latest, windows-latest]` matrix with `fail-fast: false`. It checks out `DotNetSelfManagedService` (`develop`) next to this repository, so a change there can break it. Steps: `dotnet restore FamilyLinkWindows.slnx` → `dotnet build -c Release --no-restore` → `dotnet test --solution FamilyLinkWindows.slnx -c Release --no-build`. In-progress runs are cancelled only for pull requests, never for `master`.
 
 `.github/dependabot.yml` opens weekly NuGet and github-actions updates against `develop`. All NuGet updates are grouped into one pull request. New major versions of packages are left out, as a person decides on those: for now, everything stays on .NET 10 (LTS).
 

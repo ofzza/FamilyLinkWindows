@@ -1,8 +1,12 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/FamilyLink.Core/FamilyLink.Core.csproj" />
+    <Project Path="src/FamilyLink.Reader/FamilyLink.Reader.csproj" />
+    <Project Path="src/FamilyLinkWindows/FamilyLinkWindows.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/FamilyLink.Core.Tests/FamilyLink.Core.Tests.csproj" />
+    <Project Path="tests/FamilyLink.Reader.Tests/FamilyLink.Reader.Tests.csproj" />
+    <Project Path="tests/FamilyLinkWindows.Tests/FamilyLinkWindows.Tests.csproj" />
   </Folder>
 </Solution>

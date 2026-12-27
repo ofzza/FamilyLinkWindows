@@ -2,10 +2,10 @@
 
 Decides whether a device may be used at a given moment, why, and until when. It has no dependencies, does no I/O and never reads the clock, so every decision can be tested and made offline from stored rules.
 
-| File                  |                                                                                           |
-| --------------------- | ----------------------------------------------------------------------------------------- |
-| `ScreenTimeRules.cs`  | The input: weekly schedules, changes for one date, limits, parent actions                 |
-| `ScreenTimePolicy.cs` | `ScreenTimePolicy.Evaluate`, which turns rules, usage and a time into an `AccessDecision` |
+| File                  |                                                                                                             |
+| --------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `ScreenTimeRules.cs`  | The input: weekly schedules, changes for one date, limits, parent actions                                   |
+| `ScreenTimePolicy.cs` | `ScreenTimePolicy.Evaluate`, which turns rules, usage and a time into an `AccessDecision`, and `DailyLimit` |
 
 What decides, from strongest to weakest:
 

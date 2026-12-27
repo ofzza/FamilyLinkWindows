@@ -24,6 +24,9 @@ public sealed class ScreenTimePolicy(TimeZoneInfo timeZone)
     return TimeOnly.FromDateTime(local.DateTime) < rules.LimitResetsAt ? date.AddDays(-1) : date;
   }
 
+  /// <summary>The daily limit that applies now, or <see langword="null"/> when there is none.</summary>
+  public TimeSpan? DailyLimit(ScreenTimeRules rules, DateTimeOffset now) => LimitOn(rules, LimitDay(rules, now));
+
   public AccessDecision Evaluate(ScreenTimeRules rules, ScreenTimeUsage usage, DateTimeOffset now)
   {
     if (rules.Action is ParentAction.Lock)

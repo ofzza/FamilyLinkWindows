@@ -4,7 +4,7 @@ Applies a child's Google Family Link screen-time rules to a Windows PC. The PC f
 
 > **Unofficial and experimental.** Google offers no public Family Link API. This project uses the same private one as the Family Link website, which can change without notice, and using it may breach Google's terms of service. It is not affiliated with Google.
 
-**Status:** early development. The part that decides on access exists. Reading the rules from Family Link has been proven in a prototype. Nothing locks a PC yet.
+**Status:** early development. It reads the rules from Family Link, and shows what the PC would do. Nothing locks a PC yet, and it cannot be installed.
 
 ---
 
@@ -16,21 +16,30 @@ Jump to section:
 
 # Usage
 
-There is no installable version yet.
+There is no installable version yet. You can build it and run it by hand, which only shows what the PC would do:
+
+```powershell
+FamilyLinkWindows.exe --setup    # sign in to Google, and choose which child and device the PC follows
+FamilyLinkWindows.exe            # read the rules every few minutes, and show what would happen
+```
+
+It needs Windows with Microsoft Edge, and the .NET 10 runtime. [Its README](./src/FamilyLinkWindows/README.md) explains the settings and where they are kept.
 
 # Development
 
-Requires the .NET 10 SDK.
+Requires the .NET 10 SDK, and [DotNetSelfManagedService](https://github.com/ofzza/DotNetSelfManagedService) checked out next to this repository, in a directory of that name.
 
-| Path                           |                                                          |
-| ------------------------------ | -------------------------------------------------------- |
-| `src/FamilyLink.Core/`         | Decides whether a device may be used now, and until when |
-| `tests/FamilyLink.Core.Tests/` | Its tests                                                |
+| Path                     |                                                               |
+| ------------------------ | ------------------------------------------------------------- |
+| `src/FamilyLink.Core/`   | Decides whether a device may be used now, and until when      |
+| `src/FamilyLink.Reader/` | Reads the rules from Family Link, through a signed-in browser |
+| `src/FamilyLinkWindows/` | The program: setup, settings and the dry run                  |
+| `tests/`                 | The tests of each project                                     |
 
 - `dotnet build FamilyLinkWindows.slnx` - builds every project.
 - `dotnet test --solution FamilyLinkWindows.slnx` - runs every test project.
 
-GitHub Actions runs restore, build and test on every pull request targeting, and every push to, `master` or `develop`, on both Ubuntu and Windows.
+GitHub Actions runs restore, build and test on every pull request targeting, and every push to, `master` or `develop`, on both Ubuntu and Windows. The tests that need Windows or Edge are skipped on Ubuntu.
 
 # Contributing
 

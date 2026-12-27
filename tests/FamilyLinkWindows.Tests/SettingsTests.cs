@@ -1,0 +1,115 @@
+using FamilyLink.Reader;
+
+namespace FamilyLinkWindows.Tests;
+
+public sealed class SettingsTests : IDisposable
+{
+  private readonly string _directory = Directory.CreateTempSubdirectory("FamilyLinkWindowsTests-").FullName;
+
+  private string File => Path.Combine(_directory, "settings.json");
+
+  public void Dispose() => Directory.Delete(_directory, recursive: true);
+
+  [Fact]
+  public void WithoutAFile_NothingIsSetUp()
+  {
+    var settings = Settings.Load(File);
+
+    Assert.Empty(settings.Assignments);
+    Assert.Equal(5, settings.ReadEveryMinutes);
+    Assert.Equal(BrowserKind.Edge, settings.Browser);
+  }
+
+  /// <summary>Parents change the switches in this file until there is an app for it, so its form must not change.</summary>
+  [Fact]
+  public void TheFile_CanBeReadAndChangedByHand()
+  {
+    new Settings { Assignments = [DryRunTests.AnasPhone with { Child = new("child-ana", "Šime") }] }.Save(File);
+
+    Assert.Equal("""
+      {
+        "readEveryMinutes": 5,
+        "browser": "edge",
+        "assignments": [
+          {
+            "account": {
+              "id": "S-1-5-21-1-1-1-1001",
+              "name": "kid"
+            },
+            "child": {
+              "id": "child-ana",
+              "name": "Šime"
+            },
+            "followedDevice": {
+              "id": "ana-phone",
+              "name": "Phone 1"
+            },
+            "enforce": {
+              "parentLock": true,
+              "bedtime": true,
+              "schoolTime": false,
+              "dailyLimit": true
+            }
+          }
+        ]
+      }
+      """.ReplaceLineEndings("\n"), System.IO.File.ReadAllText(File).ReplaceLineEndings("\n"));
+  }
+
+  [Fact]
+  public void WhatIsSaved_IsLoadedAgain()
+  {
+    var assignment = DryRunTests.AnasPhone with { Enforce = new() { SchoolTime = true, Bedtime = false } };
+    new Settings().Save(File);
+    new Settings { ReadEveryMinutes = 1, Browser = BrowserKind.Chrome, Assignments = [assignment] }.Save(File);
+
+    var settings = Settings.Load(File);
+
+    Assert.Equal((1, BrowserKind.Chrome), (settings.ReadEveryMinutes, settings.Browser));
+    Assert.Equal([assignment], settings.Assignments);
+    Assert.Equal([File], Directory.GetFiles(_directory));
+  }
+
+  /// <summary>A typing mistake must not quietly switch something off, or on.</summary>
+  [Theory]
+  [InlineData("")]
+  [InlineData("null")]
+  [InlineData("{ ")]
+  [InlineData("""{ "readEveryMinute": 5 }""")]
+  [InlineData("""{ "readEveryMinutes": 0 }""")]
+  [InlineData("""{ "readEveryMinutes": "5" }""")]
+  [InlineData("""{ "browser": "firefox" }""")]
+  [InlineData("""{ "assignments": null }""")]
+  [InlineData("""{ "assignments": [{ "child": { "id": "1", "name": "Ana" } }] }""")]
+  public void AFileThatMakesNoSense_IsRefused(string text)
+  {
+    System.IO.File.WriteAllText(File, text);
+
+    Assert.Contains(File, Assert.Throws<SettingsException>(() => Settings.Load(File)).Message, StringComparison.Ordinal);
+    Assert.Equal(text, System.IO.File.ReadAllText(File));
+  }
+
+  /// <summary>Otherwise it would be up to chance which of the two rules apply.</summary>
+  [Fact]
+  public void AnAccount_CanOnlyBeSetUpOnce() =>
+    Assert.Throws<SettingsException>(() => new Settings { Assignments = [DryRunTests.AnasPhone, DryRunTests.AnasPhone with { Child = new("child-ivo", "Ivo") }] }.Save(File));
+
+  /// <summary>Two browsers cannot share a sign-in, so --setup has to wait until the dry run has ended.</summary>
+  [Fact]
+  public void TheDirectory_IsOnlyUsedByOneProgramAtATime()
+  {
+    using (DataDirectory.Open(_directory))
+    {
+      Assert.Contains("already running", Assert.Throws<SettingsException>(() => DataDirectory.Open(_directory)).Message, StringComparison.Ordinal);
+    }
+    DataDirectory.Open(_directory).Dispose();
+  }
+
+  [Fact]
+  public void EachBrowser_HasASignInOfItsOwn()
+  {
+    using var data = DataDirectory.Open(_directory);
+
+    Assert.NotEqual(data.BrowserProfile(BrowserKind.Edge), data.BrowserProfile(BrowserKind.Chrome));
+  }
+}

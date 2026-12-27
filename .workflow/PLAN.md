@@ -217,14 +217,14 @@ Split into four steps, each planned when the one before it is done:
 
 | Step | What                                                                                | State   |
 | ---- | ----------------------------------------------------------------------------------- | ------- |
-| 4.1  | [Reading and dry run by hand](#step-41-reading-and-dry-run-by-hand), with `--setup` | Current |
+| 4.1  | [Reading and dry run by hand](#step-41-reading-and-dry-run-by-hand), with `--setup` | Done    |
 | 4.2  | Saved rules and the grace period                                                    | Outline |
 | 4.3  | Two services: one that runs the browser, and one that decides                       | Outline |
 | 4.4  | The other accounts for the browser                                                  | Outline |
 
 ### Step 4.1: reading and dry run by hand
 
-**Status:** approved on 2026-12-27.
+**Status:** done on 2026-12-27.
 
 **Goal:** a parent signs in and chooses whom to follow, and the program shows what it would do. It installs nothing and locks nothing. Serves must-haves 2, 4, 5, 6, 10, 13 and 15 of the specification.
 
@@ -262,6 +262,15 @@ Split into four steps, each planned when the one before it is done:
   - **Assignment**: a Windows account, with the child and the followed device it belongs to.
   - **Dry run**: running without locking anything, and only showing what would happen.
 
+**Built on 2026-12-27**, and tried in the virtual machine with a real account: a lock, bedtime, bonus time and an unlock during bedtime each showed up at the next read. What came up:
+
+- Google writes type `3` when a parent unlocks in the app during bedtime. The first probe did not know it. Found in HAFamilyLink. Unlocking during bedtime worked on our own account.
+- A change made yesterday still counts after midnight, as last night's bedtime runs until morning. The first probe dropped it at midnight.
+- Family Link is asked for less: app usage is only read by `--setup`, for the names of the devices.
+- `--setup` also shows the email address of a child, as two of them can have similar names.
+- The PC's time zone decides when the hours apply. The virtual machine was set to Pacific time, so its bedtime was 9 hours off. See the open points below.
+- The tests run the real script in a hidden Edge and answer in Google's place, so a change to the script is noticed without an account.
+
 **Works when**, on the parent's PC, `--setup` finds the children and their devices, and the dry run shows a change made in Family Link, such as a lock or another bedtime, at the next read.
 
 **Open points of part 4**
@@ -275,6 +284,8 @@ Split into four steps, each planned when the one before it is done:
 - [x] The settings hold several Windows accounts from the start, each following its own child and device. Tested with one child for now (2026-12-26).
 
 - [ ] The library has `--purge`, and protected directories for each service. The browser's sign-in and the settings belong there, and `--uninstall` follows must-have 17 (for step 4.3).
+- [ ] Does Google name a daily limit for today when the weekly ones are off? The device keeps an old one then, so it is ignored for now (for part 7).
+- [ ] Pitfall taken from the specification: "The time zone moves the rules". Decided on 2026-12-27, to be built in step 4.2: `--setup` shows the time zone of the PC, asks whether it is right, and saves it. Rejected: blocking standard users from changing it, as that changes a policy of the whole PC, and following Windows as it is.
 
 ## Known open issues
 
