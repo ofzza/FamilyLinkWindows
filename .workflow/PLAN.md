@@ -218,7 +218,7 @@ Split into four steps, each planned when the one before it is done:
 | Step | What                                                                                | State   |
 | ---- | ----------------------------------------------------------------------------------- | ------- |
 | 4.1  | [Reading and dry run by hand](#step-41-reading-and-dry-run-by-hand), with `--setup` | Done    |
-| 4.2  | Saved rules and the grace period                                                    | Outline |
+| 4.2  | [Saved rules and the grace period](#step-42-saved-rules-and-the-grace-period)       | Current |
 | 4.3  | Two services: one that runs the browser, and one that decides                       | Outline |
 | 4.4  | The other accounts for the browser                                                  | Outline |
 
@@ -272,6 +272,39 @@ Split into four steps, each planned when the one before it is done:
 - The tests run the real script in a hidden Edge and answer in Google's place, so a change to the script is noticed without an account.
 
 **Works when**, on the parent's PC, `--setup` finds the children and their devices, and the dry run shows a change made in Family Link, such as a lock or another bedtime, at the next read.
+
+### Step 4.2: saved rules and the grace period
+
+**Status:** approved on 2026-12-27.
+
+**Goal:** when the rules cannot be read, the last known ones keep applying for a while, and then the PC would lock. Still a dry run by hand. Serves must-haves 8 and 21 of the specification, and settles the pitfall "The time zone moves the rules".
+
+**Decisions**
+
+- **Two reasons.** "Offline" is when Family Link cannot be reached. "Needs a parent" is everything else: the sign-in has expired, the answer is not understood, the browser does not start, or the followed device is gone.
+- **A reason that needs a parent stays** until a read works again, also when the PC goes offline afterwards. Rejected: the latest reason counts, as unplugging the network could then turn a short grace period into an unlimited one.
+- **The start** is the first failed read, and is kept when the reason changes or the program restarts.
+- **Rules that were never read** restrict nothing until the first successful read, as setup is not finished before that. Rejected: locking, as a mistake during setup would lock the PC at once.
+- **The end** would lock, whatever the last known rules say, until a read works again.
+- **Each assignment has a grace period of its own**, as Family Link can fail for one child only.
+- **Extending** is not part of this step: it comes with the parent's app and the PIN. Rejected: adding it to `--setup` now, as nothing locks before part 5.
+- **After a failed read**, it tries again every minute, or sooner if the setting says so.
+- **What is saved:** `last-rules.json`, next to the settings: for each assignment, the rules of its device, when they were read, when reading first failed, and whether a parent is needed. No names, and nothing about the sign-in. It is only written when something in it changes, or once an hour.
+- **Another child or device** starts without saved rules. So does a file that is damaged or from another version, with a message. The child cannot change the file.
+- **Settings:** `gracePeriod` with `offlineHours` and `needsParentHours`, both 24, from 0 to 8760, or `null` for unlimited.
+- **Time zone:** `timeZone` in the settings. `--setup` shows the one of Windows and asks whether it is right. Otherwise the parent types a part of its name, such as a city, and chooses from what matches. It can be changed there later. Without one, the program asks to run `--setup`. When Windows uses another one, the dry run says so when it starts.
+- **Where:** the rules about grace periods go into `FamilyLink.Core`, without a clock or files. Saving goes into `FamilyLinkWindows`.
+
+**Limits:** the grace period relies on the clock of the PC. Windows only lets administrators change it.
+
+**Tests and documentation**
+
+- Grace periods: both reasons, changing between them in both directions, the exact end, unlimited, zero, a restart, a successful read, and rules that were never read.
+- The saved rules survive being written and read with every kind of rule in them, and a damaged file is noticed.
+- The time zone in `--setup`, and that the time zone of Windows makes no difference afterwards.
+- Updated: the READMEs, and the glossary with **Grace period**: how long the last known rules keep applying when they cannot be read.
+
+**Works when**, in the virtual machine, unplugging the network shows the last known rules with the end of the grace period, that end is the same after starting the program again, a short grace period ends in "would lock", and plugging the network back in returns to normal within a minute.
 
 **Open points of part 4**
 

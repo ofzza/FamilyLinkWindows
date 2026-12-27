@@ -2,7 +2,7 @@
 
 ## Next session: start here
 
-Implementation stage. We plan, implement and test one part at a time. Parts 1 and 2, the spikes on the hidden browser and on locking, are done. So is part 3, the reusable service, in its own repository, `../DotNetSelfManagedService`. The library is finished, except for publishing it, which waits until this application is almost done. Step 4.1 (reading and dry run by hand) is done. Next step: plan step 4.2 (saved rules and the grace period), starting with the time zone that the hours apply in.
+Implementation stage. We plan, implement and test one part at a time. Parts 1 and 2, the spikes on the hidden browser and on locking, are done. So is part 3, the reusable service, in its own repository, `../DotNetSelfManagedService`. The library is finished, except for publishing it, which waits until this application is almost done. Step 4.1 (reading and dry run by hand) is done. Next step: build step 4.2 (saved rules and the grace period), which is approved.
 
 ## Open questions
 
@@ -39,3 +39,4 @@ Nothing.
 - 2026-12-26: first push of `master` and `develop` to GitHub: "Push both".
 - 2026-12-27: plan for step 4.1 approved, with a warning instead of a refusal for a child's administrator account: "Approve everything else". Must-have 17 revised for `--purge`: "Approve".
 - 2026-12-27: step 4.1 done, and tried in the virtual machine with a real account: "Approve and commit". The time zone will be saved by `--setup`, in step 4.2.
+- 2026-12-27: plan for step 4.2 approved: "Approve and commit".
