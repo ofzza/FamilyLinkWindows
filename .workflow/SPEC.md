@@ -1,6 +1,6 @@
 # Specification
 
-**Status:** approved on 2026-12-25. Must-have 3 revised and approved on 2026-12-26. Must-have 17 revised and approved on 2026-12-27. Must-have 17 revised again and approved on 2026-12-27.
+**Status:** approved on 2026-12-25. Must-have 3 revised and approved on 2026-12-26. Must-have 17 revised and approved on 2026-12-27. Must-have 17 revised again and approved on 2026-12-27. Must-have 21 revised and approved on 2026-12-27.
 
 ## Idea
 
@@ -28,7 +28,7 @@ A Windows application that applies a child's Google Family Link screen-time rule
 18. **Child's app.** Sits in the tray of the child's session, shows warnings and notices whether the PC is in use. The service starts it at sign-in, and again if it is ended.
 19. **Parent's app.** Starts with the parent's Windows account and sits in the tray. It shows the state without administrator rights, and Windows asks for approval when something is changed. This works from an administrator account, and from a standard one with an administrator's password.
 20. **Ask a parent.** From the child's app, a parent can grant more time today, or pause a restriction until a set time, by entering a PIN. The service checks the PIN, and blocks guessing after a few wrong tries. Settings, the Google sign-in, changing the PIN, stopping and uninstalling always need the Windows administrator prompt instead.
-21. **Old rules end in a lock.** When the rules can no longer be read, a grace period starts with the first failed read. The last known rules keep applying, and the child's app keeps asking the child to get a parent. When it ends, the PC locks until the rules can be read again or a parent extends it. Restarting the PC neither resets nor pauses it. There are two settings, both 24 hours by default, and each can be longer or unlimited:
+21. **Old rules end in a lock.** When the rules can no longer be read, a grace period starts with the first failed read. The last known rules keep applying, and the child's app keeps asking the child to get a parent. When it ends, the PC locks until the rules can be read again or a parent extends it. Restarting the PC neither resets nor pauses it. The program only gets a moment after each start, 2 minutes by default, to read the rules before a grace period that has ended locks the PC. There are two settings, both 24 hours by default, and each can be longer or unlimited:
     - **offline:** Family Link cannot be reached;
     - **needs a parent:** the sign-in has expired, or Family Link answers but the rules cannot be read.
 22. **Extending the grace period.** A parent can extend it by 24 hours at a time, as often as needed, with the PIN in the child's app or from the parent's app.
@@ -79,6 +79,7 @@ Built for one family's own PCs first, with simple setup from the command line an
 - **Starting the child's app:** by the service. Rejected: a normal startup entry, which the child can probably switch off.
 - **Service library:** running as a service or from the command line, and managing the service, go into a separate, reusable repository, `DotNetSelfManagedService`. Rejected: a project in this repository.
 - **Several children:** each child's Windows account follows its own child and device. Accounts that are not set up are never restricted.
+- **Trust:** the Windows user that reads Family Link is trusted, as only an administrator can get at it. Rejected: protecting the rest of the program from it.
 - **Parent's app:** starts with the Windows account that ran the install, unless another is chosen.
 
 ## Notes for the plan

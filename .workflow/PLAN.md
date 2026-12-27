@@ -220,7 +220,7 @@ Split into five steps, each planned when the one before it is done:
 | 4.1  | [Reading and dry run by hand](#step-41-reading-and-dry-run-by-hand), with `--setup`         | Done    |
 | 4.2  | [Saved rules and the grace period](#step-42-saved-rules-and-the-grace-period)               | Done    |
 | 4.3  | [The reader as a service](#step-43-the-reader-as-a-service), with a Windows user of its own | Done    |
-| 4.4  | [The decider](#step-44-the-decider)                                                         | Outline |
+| 4.4  | [The decider](#step-44-the-decider)                                                         | Current |
 | 4.5  | The other accounts for the browser                                                          | Outline |
 
 ### Step 4.1: reading and dry run by hand
@@ -363,18 +363,53 @@ Split into five steps, each planned when the one before it is done:
 - `--setup` restarts the reader after every change, but only waits for a read when it shows its result: after signing in, and after adding or changing an account.
 - `--install` and `--uninstall` refuse arguments that they do not know.
 - `Child` could not stop the service, and could see that `main` and `shared` exist, as the library intends. Opening `main` as `Child` was not tried in the virtual machine. The library tests that on GitHub, with a real user.
-- The installation test has not run yet, as it only runs on GitHub, after the next push.
+- The installation test passes on GitHub: another user of that name, installing, updating, uninstalling, installing again and `--purge`.
 
 **Code to start from:** `.workflow/.temp/spike-browser-service/scripts/` (user, rights, sign-in and removal), and `Setup.cs`, `LastRules.cs` and `DryRun.cs` of `FamilyLinkWindows`.
 
 ### Step 4.4: the decider
 
-**Status:** outline. Planned when step 4.3 is done.
+**Status:** approved on 2026-12-27.
 
-- Reads the rules from the reader's file and decides, still as a dry run. It never writes into a directory that the reader can change.
-- **When the reader stops completely**, the grace period starts at its last sign of life. After Windows has started, the reader gets 10 minutes to report. Accepted: a PC that was off for long can then lock straight away when the reader is broken. Rejected: starting when the decider notices, as every restart would give another 24 hours.
-- Decisions go into the event log whenever they change, and `--setup` shows them.
-- Open: by hand, the program is one process that reads and decides. How does that fit with a definition of two services?
+**Goal:** a second service with full rights decides what the PC would do, from what the reader leaves. It still locks nothing. Serves must-haves 5, 6, 8, 10, 15 and 21 of the specification.
+
+**Agreed** on 2026-12-27, next to what was agreed for steps 4.3 and 4.4 above:
+
+- **By hand, both services run**, in one window, and work through the same files as when installed. Rejected: keeping today's dry run as a third way of working, as mistakes between the two services would only show up once installed.
+- **The user of the reader is trusted**, as only an administrator can get at it. So the settings stay in the shared directory. Rejected: a place that only administrators can change, as whoever controls the reader can fake the rules anyway. The PIN will need another place.
+- **A file that is damaged or missing** leaves the last good rules in memory in place, and the reader counts as silent. Without any rules, nothing is restricted. Rejected: a copy of its own, as a second saved state can disagree with the first.
+- **A time in the future** does not count as a sign of life.
+- **A silent reader:** the grace period "needs a parent" starts at its last sign of life. The reader counts as silent after the reading interval plus 10 minutes.
+- **After a start, the reader gets 2 minutes to report**, which can be changed. Until then, the last known rules apply, and only a grace period that ended because of the silence does not lock yet. It ends early when the reader reports. Rejected: 10 minutes, as every restart would give that much time while the reader is broken, and no time at all, as a PC that was off for longer than the grace period would lock at every start.
+- **The event log** names the Windows account, but never the child, the device or an address.
+
+**Decisions**
+
+- **Definition:** a second service, `decider`, with full rights, listed after the reader. An update from step 4.3 adds it.
+- **Setting:** `gracePeriod.readerStartMinutes`, 2 by default, from 0 to 60. With 0, it locks at once.
+- **It looks at the files every 5 seconds**, and reads them again when they have changed. So `--setup` only has to restart the reader. It also decides again when the time comes at which something changes.
+- **Settings that cannot be used** leave the last good ones in place, with an error in the event log. Without any, nothing is restricted.
+- **It writes no files.** A silent reader is only noted in memory, so nothing of it is left when the reader reports again.
+- **The event log** gets an entry when the decision for an account changes, when the reader falls silent, and when it reports again.
+- **`--setup`** shows for each account what applies now, worked out from the same files with the same code, and whether the decider is running.
+- **Where:** the rules about a silent reader go into `FamilyLink.Core`, without a clock or files. `DryRun.cs` is replaced by the decider.
+
+**Limits**
+
+- While the reader is broken and the grace period is over, every restart still gives up to 2 minutes. Accepted.
+- After more than the grace period in sleep, the PC would lock until the next read, as the 2 minutes only count from the start of the decider. Rejected: noticing sleep by a jump of the clock, as that is fragile.
+
+**Changes to a PC:** one more service, with full rights. It is only installed in the virtual machine and on GitHub.
+
+**Tests and documentation**
+
+- Without Windows: a silent reader before and after the limits, during the first 2 minutes and with 0, a start after a long time off, an attempt that fails offline, a time in the future, damaged and missing files with and without rules in memory, changed settings, and what is logged, without names.
+- Both parts together through real files: what the reader writes is what the decider decides on.
+- On GitHub: both services are installed, updated and removed, and the decider reports.
+- By hand in the virtual machine: an update from step 4.3, a lock and bedtime in the event log, stopping the reader with a short grace period, a restart after that, and uninstalling.
+- Updated: the READMEs, `AGENTS.md`, and the glossary with **Decider**: the service that decides what the PC does, with full rights.
+
+**Works when**, in the virtual machine, a lock in Family Link shows up in the event log as "would lock" at the next read, a stopped reader leads to "would lock" when the grace period ends, and a restart after that gives no more than 2 minutes.
 
 **Open points of part 4**
 
