@@ -9,15 +9,18 @@ using Ofzza.SelfManagedService;
 
 namespace FamilyLinkWindows;
 
-/// <summary>Puts the program together: as a service it is the reader, and by hand the dry run.</summary>
+/// <summary>Puts the program together from its two services, which work in the same way when they run by hand.</summary>
 [SupportedOSPlatform("windows")]
 internal static class ProgramSetup
 {
+  private const string Reader = "reader";
+  private const string Decider = "decider";
+
   public static Task<int> RunAsync(string[] args)
   {
     var account = new ReaderAccount(new WindowsReaderUser());
     var questions = new SetupQuestions(account, Console.IsInputRedirected ? null : Console.In);
-    return ServiceProgram.RunAsync(args, Define((builder, service) => Configure(builder, service, args)) with
+    return ServiceProgram.RunAsync(args, Define((name, builder, service) => Configure(name, builder, service, args)) with
     {
       ArgumentsHelp = """
           --setup    Sign in to Google, and choose which child and device this PC follows
@@ -48,10 +51,11 @@ internal static class ProgramSetup
   }
 
   /// <summary>
-  /// The program with its services. More than one from the start, as an installed program with a single service could not be
-  /// updated to one with several.
+  /// The program with its services. The names of the program and of the services must not change between versions.
   /// </summary>
-  public static ProgramDefinition Define(Action<HostApplicationBuilder, ServiceContext> configure, bool runsNextToService = false)
+  /// <param name="configure">Adds the work of the service with this name.</param>
+  /// <param name="runsNextToService">Whether it can run by hand while the services run.</param>
+  public static ProgramDefinition Define(Action<string, HostApplicationBuilder, ServiceContext> configure, bool runsNextToService = false)
   {
     var account = new ReaderAccount(new WindowsReaderUser());
     return new()
@@ -63,7 +67,7 @@ internal static class ProgramSetup
       [
         new()
         {
-          Name = "reader",
+          Name = Reader,
           Description = "Reads the screen-time rules from Family Link, through a hidden browser with few rights.",
           Account = ServiceAccount.Custom(
             install => Task.FromResult<AccountCredentials?>(account.Prepare(install.WorkingDirectory, install.Output)),
@@ -73,57 +77,68 @@ internal static class ProgramSetup
               return Task.CompletedTask;
             }),
           AllowRunningNextToService = runsNextToService,
-          Configure = configure,
+          Configure = (builder, service) => configure(Reader, builder, service),
+        },
+        new()
+        {
+          Name = Decider,
+          Description = "Decides from the rules what this PC does. It locks nothing yet.",
+          // Only such a service will be able to lock the session of another user.
+          Account = ServiceAccount.FullRights,
+          AllowRunningNextToService = runsNextToService,
+          Configure = (builder, service) => configure(Decider, builder, service),
         },
       ],
     };
   }
 
-  private static void Configure(HostApplicationBuilder builder, ServiceContext service, IReadOnlyList<string> args)
+  private static void Configure(string name, HostApplicationBuilder builder, ServiceContext service, IReadOnlyList<string> args)
   {
     if (WindowsServiceHelpers.IsWindowsService())
     {
-      AddReader(builder, service);
+      builder.Services.Configure<EventLogSettings>(settings => settings.SourceName = "FamilyLinkWindows");
+      // Otherwise only warnings get there, and nobody would see that it works again, or what is decided.
+      builder.Logging.AddFilter<EventLogLoggerProvider>("FamilyLinkWindows", LogLevel.Information);
+      builder.Services.AddSingleton<IHostedService>(services => name == Reader
+        ? new ReaderService(() => DataDirectory.Open(service.WorkingDirectory, service.SharedDirectory), services.GetRequiredService<ILogger<ReaderService>>())
+        : new DeciderService(DataDirectory.OfReader(service.WorkingDirectory, service.SharedDirectory), services.GetRequiredService<ILogger<DeciderService>>()));
       return;
     }
-    // The library has already checked --service, which means the same as nothing while there is only one.
+    // The library has already checked --service.
     if (args.Count > 0 && !(args is [var flag, _] && flag.TrimStart('-', '/').Equals("service", StringComparison.OrdinalIgnoreCase)))
     {
       throw new InvalidOperationException($"'{args[0]}' is not known here. See --help.");
     }
-    AddDryRun(builder);
+    AddByHand(name, builder);
   }
 
-  private static void AddReader(HostApplicationBuilder builder, ServiceContext service)
+  /// <summary>The same work in the directory of the user, but only once somebody has used <c>--setup</c>.</summary>
+  private static void AddByHand(string name, HostApplicationBuilder builder)
   {
-    builder.Services.Configure<EventLogSettings>(settings => settings.SourceName = "FamilyLinkWindows");
-    // Otherwise only warnings get there, and nobody would see that it works again.
-    builder.Logging.AddFilter<EventLogLoggerProvider>("FamilyLinkWindows", LogLevel.Information);
-    builder.Services.AddHostedService(services => new ReaderService(service, services.GetRequiredService<ILogger<ReaderService>>()));
-  }
-
-  private static void AddDryRun(HostApplicationBuilder builder)
-  {
-    // Other copies of the program are kept out until this one ends.
-    var data = DataDirectory.Open(DataDirectory.ByHand);
-    builder.Services.AddSingleton(_ => data);
+    var data = DataDirectory.OfReader(DataDirectory.ByHand, DataDirectory.ByHand);
     var settings = Settings.Load(data.SettingsFile);
     if (settings.Assignments.Count == 0)
     {
       throw new InvalidOperationException("no Windows account is set up yet. Use --setup.");
     }
     var timeZone = settings.FindTimeZone() ?? throw new InvalidOperationException("the time zone is not set yet. Use --setup.");
-    if (!timeZone.HasSameRules(TimeZoneInfo.Local))
-    {
-      Console.WriteLine($"Windows uses another time zone now. The rules still apply in {timeZone.DisplayName}, which --setup can change.");
-    }
-    // Only what the dry run says matters here, not how the host is doing.
+    // Only what the services say matters here, not how the host is doing.
     builder.Logging.AddFilter("Microsoft", LogLevel.Warning);
-    var reader = CreateReader(settings, data);
-    // Only what the host creates itself is closed at the end, and the hidden browser has to be.
-    builder.Services.AddSingleton<IFamilyLinkReader>(_ => reader);
-    builder.Services.AddSingleton(services => new DryRun(settings, services.GetRequiredService<IFamilyLinkReader>(), timeZone, Console.Out, new LastRules(data.LastRulesFile)));
-    builder.Services.AddHostedService<DryRunService>();
+    var log = new ConsoleLog(Console.Out, TimeProvider.System, timeZone);
+    if (name == Reader)
+    {
+      if (!timeZone.HasSameRules(TimeZoneInfo.Local))
+      {
+        Console.WriteLine($"Windows uses another time zone now. The rules still apply in {timeZone.DisplayName}, which --setup can change.");
+      }
+      // Other copies of the program are kept out until this one ends, so this has to fail before anything starts.
+      var own = DataDirectory.Open(DataDirectory.ByHand);
+      builder.Services.AddHostedService(_ => new ReaderService(() => own, log));
+    }
+    else
+    {
+      builder.Services.AddHostedService(_ => new DeciderService(data, log));
+    }
   }
 
   /// <exception cref="SettingsException">The browser is not installed.</exception>
@@ -131,18 +146,13 @@ internal static class ProgramSetup
     new(Browser.Find(settings.Browser) ?? throw new SettingsException($"{settings.Browser} is not installed. The settings in {data.SettingsFile} can name another browser."),
       data.BrowserProfile(settings.Browser));
 
-  private sealed class DryRunService(DryRun dryRun) : BackgroundService
-  {
-    protected override Task ExecuteAsync(CancellationToken stoppingToken) => dryRun.RunAsync(TimeProvider.System, stoppingToken);
-  }
-
   /// <summary>Runs the reader. Settings that cannot be used are tried again, as the parent may correct them.</summary>
-  private sealed class ReaderService(ServiceContext service, ILogger<ReaderService> log) : BackgroundService
+  private sealed class ReaderService(Func<DataDirectory> open, ILogger log) : BackgroundService
   {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
       log.LogInformation("The reader has started.");
-      using var data = DataDirectory.Open(service.WorkingDirectory, service.SharedDirectory);
+      using var data = open();
       string? reported = null;
       while (true)
       {
@@ -162,6 +172,15 @@ internal static class ProgramSetup
         }
         await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
       }
+    }
+  }
+
+  private sealed class DeciderService(DataDirectory data, ILogger log) : BackgroundService
+  {
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+      log.LogInformation("The decider has started. It only reports what this PC would do, and locks nothing.");
+      await new DeciderLoop(data, log, TimeProvider.System.GetUtcNow()).RunAsync(TimeProvider.System, stoppingToken);
     }
   }
 }

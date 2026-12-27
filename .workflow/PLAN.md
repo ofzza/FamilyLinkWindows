@@ -220,7 +220,7 @@ Split into five steps, each planned when the one before it is done:
 | 4.1  | [Reading and dry run by hand](#step-41-reading-and-dry-run-by-hand), with `--setup`         | Done    |
 | 4.2  | [Saved rules and the grace period](#step-42-saved-rules-and-the-grace-period)               | Done    |
 | 4.3  | [The reader as a service](#step-43-the-reader-as-a-service), with a Windows user of its own | Done    |
-| 4.4  | [The decider](#step-44-the-decider)                                                         | Current |
+| 4.4  | [The decider](#step-44-the-decider)                                                         | Done    |
 | 4.5  | The other accounts for the browser                                                          | Outline |
 
 ### Step 4.1: reading and dry run by hand
@@ -369,7 +369,7 @@ Split into five steps, each planned when the one before it is done:
 
 ### Step 4.4: the decider
 
-**Status:** approved on 2026-12-27.
+**Status:** done on 2026-12-28.
 
 **Goal:** a second service with full rights decides what the PC would do, from what the reader leaves. It still locks nothing. Serves must-haves 5, 6, 8, 10, 15 and 21 of the specification.
 
@@ -410,6 +410,14 @@ Split into five steps, each planned when the one before it is done:
 - Updated: the READMEs, `AGENTS.md`, and the glossary with **Decider**: the service that decides what the PC does, with full rights.
 
 **Works when**, in the virtual machine, a lock in Family Link shows up in the event log as "would lock" at the next read, a stopped reader leads to "would lock" when the grace period ends, and a restart after that gives no more than 2 minutes.
+
+**Built on 2026-12-28**, and tried in the virtual machine with a real account: an update from step 4.3 that kept the sign-in and the settings, a lock, a stopped reader, a restart after that, its repair, uninstalling, and a standard user who is refused access to the reader's directory. Bedtime in the event log was only tested automatically. What came up:
+
+- With a reading interval of 1 minute, the silence was noticed about 11 minutes after the last read. After a restart, the lock came 2 minutes after the decider had started.
+- The decider reads both files every 5 seconds, whether they have changed or not, as they are small.
+- When the reader loses its file and cannot read Family Link, the decider keeps the rules it has in memory, and their grace period starts.
+- By hand, only changes are shown, and no longer a line after every read.
+- `last-rules.json` is written after every attempt to read, as that is the sign of life.
 
 **Open points of part 4**
 

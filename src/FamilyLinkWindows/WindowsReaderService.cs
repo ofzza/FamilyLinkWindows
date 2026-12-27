@@ -13,18 +13,17 @@ namespace FamilyLinkWindows;
 internal sealed class WindowsReaderService(Func<BrowserKind> browser, DataDirectory data) : IReaderService
 {
   public const string Name = "FamilyLinkWindows.reader";
+  private const string DeciderName = "FamilyLinkWindows.decider";
   private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(90);
 
   public static bool IsInstalled => ServiceController.GetServices().Any(s => s.ServiceName.Equals(Name, StringComparison.OrdinalIgnoreCase));
 
-  public bool IsRunning
-  {
-    get
-    {
-      using var service = new ServiceController(Name);
-      return service.Status is ServiceControllerStatus.Running or ServiceControllerStatus.StartPending;
-    }
-  }
+  public bool IsRunning => Runs(Name);
+
+  public bool IsDeciderRunning => Runs(DeciderName);
+
+  private static bool Runs(string name) => ServiceController.GetServices().Any(s =>
+    s.ServiceName.Equals(name, StringComparison.OrdinalIgnoreCase) && s.Status is (ServiceControllerStatus.Running or ServiceControllerStatus.StartPending));
 
   public void Start()
   {

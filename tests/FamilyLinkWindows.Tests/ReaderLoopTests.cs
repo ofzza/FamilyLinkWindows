@@ -1,22 +1,12 @@
 using FamilyLink.Core;
 using FamilyLink.Reader;
 using Microsoft.Extensions.Logging;
-using static FamilyLinkWindows.Tests.DryRunTests;
+using static FamilyLinkWindows.Tests.Samples;
 
 namespace FamilyLinkWindows.Tests;
 
 public sealed class ReaderLoopTests : IDisposable
 {
-  private sealed class FakeLog : ILogger
-  {
-    public List<(LogLevel Level, string Text)> Lines { get; } = [];
-
-    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-    public bool IsEnabled(LogLevel logLevel) => true;
-    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-      Lines.Add((logLevel, formatter(state, exception)));
-  }
-
   private readonly string _directory = Directory.CreateTempSubdirectory("FamilyLinkWindowsTests-").FullName;
   private readonly FakeReader _reader = new();
   private readonly FakeLog _log = new();
@@ -44,12 +34,12 @@ public sealed class ReaderLoopTests : IDisposable
 
     await Run(At(18, 1), AnasPhone);
 
-    Assert.IsType<ParentAction.Lock>(Assert.Single(LastRules.Load([AnasPhone])).Value.Rules.Action);
+    Assert.IsType<ParentAction.Lock>(LastRules.Read()!.FindKnown(AnasPhone)!.Rules.Action);
     Assert.Equal(["Ana", "Ivo"], Family.Load()!.Select(c => c.Name));
     Assert.Equal(["ana-phone", "ana-tablet"], Family.Load()![0].Devices.Select(d => d.Id));
-    var last = LastRules.FindLastAttempt()!;
+    var last = LastRules.Read()!;
     Assert.Empty(last.AllFailures);
-    Assert.Equal(("child-ana", "ana-phone"), (Assert.Single(last.Rules).ChildId, last.Rules[0].DeviceId));
+    Assert.Equal(("child-ana", "ana-phone"), (Assert.Single(last.Known).ChildId, last.Known[0].DeviceId));
   }
 
   /// <summary>The decider would otherwise take a reader that works for one that has stopped.</summary>
@@ -59,16 +49,15 @@ public sealed class ReaderLoopTests : IDisposable
     FailBetween(At(18, 5), At(20), ReadProblem.Unreachable);
 
     await Run(At(18, 4), AnasPhone);
-    Assert.InRange(LastRules.FindLastAttempt()!.At, At(18), At(18, 1));
+    Assert.InRange(LastRules.Read()!.At, At(18), At(18, 1));
 
     // Every 5 minutes at first, and every minute once it fails.
     await Run(At(18, 7), AnasPhone);
-    var last = LastRules.FindLastAttempt()!;
+    var last = LastRules.Read()!;
     Assert.InRange(last.At, At(18, 7), At(18, 8));
     Assert.Equal(ReadProblem.Unreachable, Assert.Single(last.AllFailures).Problem);
-    Assert.Empty(last.Rules);
     // The rules themselves stay, with the start of the grace period.
-    Assert.NotNull(Assert.Single(LastRules.Load([AnasPhone])).Value.FailingSince);
+    Assert.NotNull(LastRules.Read()!.FindKnown(AnasPhone)!.FailingSince);
   }
 
   [Fact]
@@ -97,7 +86,7 @@ public sealed class ReaderLoopTests : IDisposable
 
     Assert.InRange(lists, 3, 4);
     Assert.Equal((LogLevel.Warning, "Family Link cannot be read. Nobody has signed in to Google yet. Sign in with --setup."), Assert.Single(_log.Lines));
-    Assert.Equal(ReadProblem.SignedOut, LastRules.FindLastAttempt()!.General!.Problem);
+    Assert.Equal(ReadProblem.SignedOut, LastRules.Read()!.General!.Problem);
     Assert.Null(Family.Load());
   }
 

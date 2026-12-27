@@ -1,26 +1,26 @@
 # FamilyLinkWindows
 
-The program. By hand, it shows what the PC would do without locking anything (a dry run). Installed, its reader reads Family Link in the background. Nothing uses those rules yet, so nothing is locked either way. It is built on [`DotNetSelfManagedService`](https://github.com/ofzza/DotNetSelfManagedService), which describes the other flags.
+The program. It has two services: the **reader** reads Family Link with few rights, and the **decider** decides from that what the PC would do, with full rights. Both only report for now (a dry run), so nothing is locked. By hand, both run in one window and work in the same way. It is built on [`DotNetSelfManagedService`](https://github.com/ofzza/DotNetSelfManagedService), which describes the other flags.
 
 ```powershell
 FamilyLinkWindows.exe --setup              # sign in to Google, and choose which child and device the PC follows
-FamilyLinkWindows.exe                      # read the rules every few minutes, and show what would happen
-FamilyLinkWindows.exe --install            # install the reader, or update it
-FamilyLinkWindows.exe --uninstall          # remove it and the Google sign-in, and ask about the settings
+FamilyLinkWindows.exe                      # run both services in this window, and show what would happen
+FamilyLinkWindows.exe --install            # install both services, or update them
+FamilyLinkWindows.exe --uninstall          # remove them and the Google sign-in, and ask about the settings
 FamilyLinkWindows.exe --uninstall --purge  # remove everything
 ```
 
-`--setup` works in the terminal. Only signing in to Google opens a window, a browser that is used for nothing else. That needs somebody at the PC. It can be repeated at any time, to add, change or remove a Windows account, or to sign in again. The dry run has to be ended first.
+`--setup` works in the terminal. Only signing in to Google opens a window, a browser that is used for nothing else. That needs somebody at the PC. It can be repeated at any time, to add, change or remove a Windows account, or to sign in again. What runs by hand has to be ended first.
 
-## The installed reader
+## The installed services
 
-`--install` creates the service `FamilyLinkWindows.reader`, and a Windows user `FamilyLinkWindows` for it. That is a standard user with a random password that nobody knows, and it is not offered on the sign-in screen. The service runs a hidden browser as this user, so that a child's account cannot reach the Google sign-in. An update keeps the user, the sign-in and the settings.
+`--install` creates the services `FamilyLinkWindows.reader` and `FamilyLinkWindows.decider`, and a Windows user `FamilyLinkWindows` for the reader. That is a standard user with a random password that nobody knows, and it is not offered on the sign-in screen. The reader runs a hidden browser as this user, so that a child's account cannot reach the Google sign-in. An update keeps the user, the sign-in and the settings.
 
-After installing, use `--setup` **in a terminal with administrator rights**. It then sets up the installed program instead of what runs by hand, and says how the last read went. The two have settings and a sign-in of their own.
+After installing, use `--setup` **in a terminal with administrator rights**. It then sets up the installed program instead of what runs by hand, and says what applies now, how the last read went and whether the decider runs. The two have settings and a sign-in of their own.
 
 - **Signing in always starts from scratch.** Windows needs the user's password to open the window, so the user gets a new one each time, which makes the old sign-in unreadable.
-- **After every change**, `--setup` starts the reader again.
-- **The event log of Windows** (Event Viewer > Windows Logs > Application, source `FamilyLinkWindows`) says when the reader starts, when reading fails and when it works again. Everybody can read it, so it never names anybody.
+- **After every change**, `--setup` starts the reader again. The decider notices changes within a few seconds.
+- **The event log of Windows** (Event Viewer > Windows Logs > Application, source `FamilyLinkWindows`) says when reading fails and works again, when the reader falls silent, and whenever the decision for an account changes. Everybody can read it, so it only names Windows accounts, and never the child or the device.
 - **`--uninstall`** always deletes the Google sign-in. Windows usually only lets go of the user's folder after a restart. The user is switched off until then, and a task deletes both and itself at the next start of Windows. If the user `FamilyLinkWindows` is still there afterwards, use `--uninstall` again.
 - **A user of that name that this program has not created** is never changed, and stops the installation.
 
@@ -30,6 +30,9 @@ The last known rules keep applying, and it tries again every minute. This grace 
 
 - **Offline**, when Family Link cannot be reached: 24 hours.
 - **Needs a parent**, for everything else, such as an expired sign-in or a device that is gone: 24 hours. This stays the reason until a read works, so that unplugging the network does not change which of the two counts.
+- **When the reader itself has stopped**, nobody notices a failed read. So the decider counts it as silent when it has not reported for 10 minutes longer than usual. The grace period is then the one that needs a parent, and starts at the last report.
+
+After a start of Windows, the reader gets 2 minutes to report before its silence can lock the PC. Bedtime and a parent's lock apply at once.
 
 Rules that were never read restrict nothing.
 
@@ -42,40 +45,42 @@ Rules that were never read restrict nothing.
 
 Other standard accounts of the PC cannot read either place, and the second one needs administrator rights. **Do not share them:** `browser-edge` or `browser-chrome` holds the Google sign-in. To remove what was used by hand, delete its directory.
 
-`settings.json` is written by `--setup`, and can be changed by hand while the program is not running. For the installed program, use `--restart` afterwards:
+`settings.json` is written by `--setup`, and can be changed by hand while the program is not running. For the installed program, use `--restart` afterwards, as only the decider notices such a change by itself:
 
-| Setting            |                                                                                                                           |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| `readEveryMinutes` | How often to read the rules: 5, or 1 to 1440                                                                              |
-| `browser`          | `edge`, or `chrome`. Each needs a sign-in of its own                                                                      |
-| `timeZone`         | Where the hours of Family Link apply, confirmed in `--setup`. The one of Windows does not count, as a child can change it |
-| `gracePeriod`      | `offlineHours` and `needsParentHours`: 24 each, or 0 to 8760, or `null` for unlimited                                     |
-| `assignments`      | The Windows accounts, each with the child and the followed device it belongs to                                           |
-| `enforce`          | In an assignment: which restrictions apply. `parentLock`, `bedtime` and `dailyLimit` are on, and `schoolTime` is off      |
+| Setting            |                                                                                                                            |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `readEveryMinutes` | How often to read the rules: 5, or 1 to 1440                                                                               |
+| `browser`          | `edge`, or `chrome`. Each needs a sign-in of its own                                                                       |
+| `timeZone`         | Where the hours of Family Link apply, confirmed in `--setup`. The one of Windows does not count, as a child can change it  |
+| `gracePeriod`      | `offlineHours` and `needsParentHours`: 24 each, or 0 to 8760, or `null` for unlimited. `readerStartMinutes`: 2, or 0 to 60 |
+| `assignments`      | The Windows accounts, each with the child and the followed device it belongs to                                            |
+| `enforce`          | In an assignment: which restrictions apply. `parentLock`, `bedtime` and `dailyLimit` are on, and `schoolTime` is off       |
 
-`last-rules.json` holds the last known rules, and `family.json` the children with their addresses and devices, which only the installed reader writes. Neither is meant to be changed by hand. A file that cannot be used is replaced at the next read. The reader notes every attempt to read in `last-rules.json`, also a failed one, so that other parts of the program can tell when it has stopped.
+`last-rules.json` holds the last known rules, and `family.json` the children with their addresses and devices, for `--setup`. Neither is meant to be changed by hand. A file that cannot be used is replaced at the next read. The reader notes every attempt to read in `last-rules.json`, also a failed one, so that the decider can tell when it has stopped.
 
 The daily limit is only shown for now, as the program does not count the time on the PC yet. Accounts of a domain or a company are not offered.
 
 ## Layout
 
-| File                      |                                                                            |
-| ------------------------- | -------------------------------------------------------------------------- |
-| `Program.cs`              | Decides between `--setup` and everything else                              |
-| `ProgramSetup.cs`         | Describes the program to the library, and starts the reader or the dry run |
-| `SetupCommand.cs`         | Runs `--setup`, for the installed program or for what runs by hand         |
-| `Setup.cs`                | Asks the parent whom to follow                                             |
-| `SetupQuestions.cs`       | What is asked before installing and uninstalling                           |
-| `Settings.cs`             | The settings file, and which restrictions apply                            |
-| `DataDirectory.cs`        | Where everything is kept, for one running copy at a time                   |
-| `RulesTracker.cs`         | Reads the rules, and keeps the last known ones when that fails             |
-| `LastRules.cs`            | Keeps the last known rules in a file, and how the last read went           |
-| `FamilyFile.cs`           | Keeps the children and their devices in a file                             |
-| `ReaderLoop.cs`           | The work of the installed reader                                           |
-| `InstalledReader.cs`      | Lets `--setup` work with the installed reader, and sign in for it          |
-| `ReaderAccount.cs`        | The steps to create and to remove the Windows user of the reader           |
-| `WindowsReaderUser.cs`    | What Windows does for them: the user, its folder, the task, the event log  |
-| `WindowsReaderService.cs` | Starts and stops the service, and opens the window to sign in              |
-| `DryRun.cs`               | Reads the rules every few minutes, and shows what applies                  |
-| `DecisionText.cs`         | Says in words what the PC would do                                         |
-| `WindowsAccounts.cs`      | Lists the accounts of the PC                                               |
+| File                      |                                                                           |
+| ------------------------- | ------------------------------------------------------------------------- |
+| `Program.cs`              | Decides between `--setup` and everything else                             |
+| `ProgramSetup.cs`         | Describes the program to the library, and starts its services             |
+| `SetupCommand.cs`         | Runs `--setup`, for the installed program or for what runs by hand        |
+| `Setup.cs`                | Asks the parent whom to follow                                            |
+| `SetupQuestions.cs`       | What is asked before installing and uninstalling                          |
+| `Settings.cs`             | The settings file, and which restrictions apply                           |
+| `DataDirectory.cs`        | Where everything is kept, for one running copy at a time                  |
+| `RulesTracker.cs`         | Reads the rules, and keeps the last known ones when that fails            |
+| `LastRules.cs`            | Keeps the last known rules in a file, and how the last read went          |
+| `FamilyFile.cs`           | Keeps the children and their devices in a file                            |
+| `ReaderLoop.cs`           | The work of the reader                                                    |
+| `InstalledReader.cs`      | Lets `--setup` work with the installed reader, and sign in for it         |
+| `ReaderAccount.cs`        | The steps to create and to remove the Windows user of the reader          |
+| `WindowsReaderUser.cs`    | What Windows does for them: the user, its folder, the task, the event log |
+| `WindowsReaderService.cs` | Starts and stops the service, and opens the window to sign in             |
+| `DeciderLoop.cs`          | The work of the decider, and what it reports                              |
+| `Decisions.cs`            | Decides for one account, from the rules and the last report               |
+| `ConsoleLog.cs`           | Shows what the services report when they run by hand                      |
+| `DecisionText.cs`         | Says in words what the PC would do                                        |
+| `WindowsAccounts.cs`      | Lists the accounts of the PC                                              |

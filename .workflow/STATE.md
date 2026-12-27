@@ -2,7 +2,7 @@
 
 ## Next session: start here
 
-Implementation stage. We plan, implement and test one part at a time. Parts 1 and 2, the spikes on the hidden browser and on locking, are done. So is part 3, the reusable service, in its own repository, `../DotNetSelfManagedService`. The library is finished, except for publishing it, which waits until this application is almost done. Step 4.1 (reading and dry run by hand) is done. Step 4.2 (saved rules and the grace period) is done. Step 4.3 (the reader as a service) is done. Its installation test passes on GitHub. The plan for step 4.4 (the decider) is approved. Next step: build it.
+Implementation stage. We plan, implement and test one part at a time. Parts 1 and 2, the spikes on the hidden browser and on locking, are done. So is part 3, the reusable service, in its own repository, `../DotNetSelfManagedService`. The library is finished, except for publishing it, which waits until this application is almost done. Step 4.1 (reading and dry run by hand) is done. Step 4.2 (saved rules and the grace period) is done. Step 4.3 (the reader as a service) is done. Its installation test passes on GitHub. Step 4.4 (the decider) is done. Its installation test has not run on GitHub yet, as that needs a push. Next step: plan step 4.5 (the other accounts for the browser).
 
 ## Open questions
 
@@ -43,3 +43,4 @@ Nothing. The sign-in test on the parent's PC has ended, and the parent says that
 - 2026-12-27: plan for step 4.3 approved, with the outline of 4.4: "Approve and commit". Must-have 17 revised, as a Google sign-in cannot outlive its Windows user: "Approve".
 - 2026-12-27: step 4.3 done, and tried in the virtual machine with a real account: "Approve and commit".
 - 2026-12-27: plan for step 4.4 approved: "Approve and commit". Must-have 21 revised, with 2 minutes for the reader after a start: "Approve".
+- 2026-12-28: step 4.4 done, and tried in the virtual machine with a real account: "Approve and commit".

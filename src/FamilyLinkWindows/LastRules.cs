@@ -9,13 +9,44 @@ namespace FamilyLinkWindows;
 /// <param name="Failures">What went wrong with some of the assignments.</param>
 internal sealed record ReadAttempt(DateTimeOffset At, ReadFailure? General, IReadOnlyDictionary<Assignment, ReadFailure> Failures);
 
-/// <summary>The same as <see cref="ReadAttempt"/>, as somebody else finds it in the file, without the settings of that time.</summary>
-internal sealed record LastAttempt(
-  DateTimeOffset At, ReadFailure? General, IReadOnlyList<(string ChildId, ReadFailure Failure)> Failures,
-  IReadOnlyList<(string ChildId, string DeviceId, ScreenTimeRules Rules)> Rules)
+/// <summary>The last known rules of one assignment.</summary>
+internal sealed record KnownEntry(string AccountId, string ChildId, string DeviceId, KnownRules Known);
+
+/// <summary>What went wrong with one assignment at the last read.</summary>
+internal sealed record FailedEntry(string AccountId, string ChildId, string DeviceId, ReadFailure Failure);
+
+/// <summary>What the reader has left, for the other parts of the program.</summary>
+/// <param name="At">When the last attempt to read was.</param>
+/// <param name="General"><inheritdoc cref="ReadAttempt" path="/param[@name='General']"/></param>
+/// <param name="Known">The last known rules, also of assignments that failed.</param>
+/// <param name="Failed">What went wrong.</param>
+internal sealed record RulesReport(DateTimeOffset At, ReadFailure? General, IReadOnlyList<KnownEntry> Known, IReadOnlyList<FailedEntry> Failed)
 {
   /// <summary>Everything that went wrong.</summary>
-  public IEnumerable<ReadFailure> AllFailures => Failures.Select(f => f.Failure).Concat(General is null ? [] : [General]);
+  public IEnumerable<ReadFailure> AllFailures => Failed.Select(f => f.Failure).Concat(General is null ? [] : [General]);
+
+  /// <returns>The rules, if the assignment still has the same child and device.</returns>
+  public KnownRules? FindKnown(Assignment assignment) =>
+    Known.FirstOrDefault(e => IsFor(assignment, e.AccountId, e.ChildId, e.DeviceId))?.Known;
+
+  public ReadFailure? FindFailure(Assignment assignment) =>
+    Failed.FirstOrDefault(e => IsFor(assignment, e.AccountId, e.ChildId, e.DeviceId))?.Failure;
+
+  /// <summary>
+  /// Keeps rules that an earlier report had. A reader that starts with a damaged file, and cannot read Family Link, knows
+  /// none any more.
+  /// </summary>
+  public RulesReport KeepFrom(RulesReport? earlier) => earlier is null ? this : this with
+  {
+    Known = [.. Known, .. earlier.Known
+      .Where(o => !Known.Any(k => IsSame(k.AccountId, o.AccountId)))
+      .Select(o => Failed.FirstOrDefault(f => IsSame(f.AccountId, o.AccountId)) is { } failed ? o with { Known = o.Known.Failed(At, failed.Failure.NeedsParent) } : o)],
+  };
+
+  private static bool IsFor(Assignment assignment, string accountId, string childId, string deviceId) =>
+    IsSame(accountId, assignment.Account.Id) && childId == assignment.Child.Id && deviceId == assignment.FollowedDevice.Id;
+
+  private static bool IsSame(string accountId, string other) => string.Equals(accountId, other, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>
@@ -27,106 +58,57 @@ internal sealed class LastRules(string path)
   /// <summary>Has to change when the rules are kept in another form, as an old file would otherwise lose some of them.</summary>
   private const int CurrentVersion = 2;
 
-  /// <summary>When nothing else changes, this is how often the time of the last read is written.</summary>
-  private static readonly TimeSpan LongestDelay = TimeSpan.FromHours(1);
-
-  private sealed record Saved(int Version, IReadOnlyList<Entry> Entries, SavedAttempt? LastAttempt);
+  private sealed record Saved(int Version, IReadOnlyList<KnownEntry> Entries, SavedAttempt? LastAttempt);
 
   private sealed record SavedAttempt(DateTimeOffset At, ReadFailure? General, IReadOnlyList<FailedEntry> Failed);
 
-  private sealed record FailedEntry(string AccountId, string ChildId, string DeviceId, ReadFailure Failure);
-
-  private sealed record Entry(string AccountId, string ChildId, string DeviceId, KnownRules Known);
-
-  /// <summary>What is in the file now.</summary>
-  private List<Entry> _saved = [];
-
-  /// <returns>The rules of the assignments that still have the same child and device.</returns>
-  /// <exception cref="SettingsException">The file cannot be used. Saving replaces it.</exception>
-  public Dictionary<Assignment, KnownRules> Load(IReadOnlyList<Assignment> assignments)
+  /// <returns>What the reader has left, or <see langword="null"/> when there is no file yet.</returns>
+  /// <exception cref="SettingsException">The file cannot be used. The reader replaces it at its next read.</exception>
+  public RulesReport? Read()
   {
     try
     {
-      _saved = [.. Read()?.Entries ?? []];
+      if (!File.Exists(path))
+      {
+        return null;
+      }
+      var saved = JsonSerializer.Deserialize<Saved>(Settings.ReadFile(path), Settings.Format);
+      return saved?.Version == CurrentVersion
+        ? new(saved.LastAttempt?.At ?? DateTimeOffset.MinValue, saved.LastAttempt?.General, saved.Entries, saved.LastAttempt?.Failed ?? [])
+        : throw new JsonException("it is from another version of this program.");
     }
-    catch (Exception e) when (IsUnusable(e))
+    catch (Exception e) when (e is JsonException or NotSupportedException or IOException or UnauthorizedAccessException)
     {
       throw new SettingsException($"The last known rules in {path} cannot be used: {e.Message}", e);
     }
-    var result = new Dictionary<Assignment, KnownRules>();
-    foreach (var assignment in assignments)
-    {
-      if (_saved.Find(e => IsFor(e, assignment)) is { } entry)
-      {
-        result[assignment] = entry.Known;
-      }
-    }
-    return result;
   }
 
-  /// <returns>How the last read of the reader went, or <see langword="null"/> when there is nothing usable from it yet.</returns>
-  public LastAttempt? FindLastAttempt()
+  /// <returns>The same, but <see langword="null"/> also for a file that cannot be used.</returns>
+  public RulesReport? TryRead()
   {
     try
     {
-      return Read() is { LastAttempt: { } attempt } saved
-        ? new(attempt.At, attempt.General, [.. attempt.Failed.Select(f => (f.ChildId, f.Failure))],
-          [.. saved.Entries.Where(e => !attempt.Failed.Any(f => f.AccountId == e.AccountId)).Select(e => (e.ChildId, e.DeviceId, e.Known.Rules))])
-        : null;
+      return Read();
     }
-    // The reader replaces an unusable file at its next read.
-    catch (Exception e) when (IsUnusable(e))
+    catch (SettingsException)
     {
       return null;
     }
   }
 
-  /// <summary>Writes the file when that is worth it.</summary>
-  /// <param name="rules">The last known rules.</param>
-  /// <param name="attempt">
-  /// How the read went, which is always worth it. The reader leaves it as a sign of life for the other parts of the program.
-  /// </param>
+  /// <summary>Writes what is known, after every attempt to read. That is also the reader's sign of life.</summary>
   /// <exception cref="SettingsException">The file cannot be written.</exception>
-  public void Save(IReadOnlyDictionary<Assignment, KnownRules> rules, ReadAttempt? attempt = null)
+  public void Save(IReadOnlyDictionary<Assignment, KnownRules> rules, ReadAttempt attempt)
   {
-    List<Entry> entries = [.. rules.Select(r => new Entry(r.Key.Account.Id, r.Key.Child.Id, r.Key.FollowedDevice.Id, r.Value))];
-    if (attempt is null && !IsWorthSaving(entries))
-    {
-      return;
-    }
     try
     {
-      Settings.WriteFile(path, new Saved(CurrentVersion, entries, attempt is null ? null : new(attempt.At, attempt.General,
-        [.. attempt.Failures.Select(f => new FailedEntry(f.Key.Account.Id, f.Key.Child.Id, f.Key.FollowedDevice.Id, f.Value))])));
-      _saved = entries;
+      Settings.WriteFile(path, new Saved(CurrentVersion,
+        [.. rules.Select(r => new KnownEntry(r.Key.Account.Id, r.Key.Child.Id, r.Key.FollowedDevice.Id, r.Value))],
+        new(attempt.At, attempt.General, [.. attempt.Failures.Select(f => new FailedEntry(f.Key.Account.Id, f.Key.Child.Id, f.Key.FollowedDevice.Id, f.Value))])));
     }
     catch (Exception e) when (e is IOException or UnauthorizedAccessException)
     {
       throw new SettingsException($"The last known rules cannot be saved in {path}: {e.Message}", e);
     }
   }
-
-  private Saved? Read()
-  {
-    if (!File.Exists(path))
-    {
-      return null;
-    }
-    var saved = JsonSerializer.Deserialize<Saved>(Settings.ReadFile(path), Settings.Format);
-    return saved?.Version == CurrentVersion ? saved : throw new JsonException("it is from another version of this program.");
-  }
-
-  private static bool IsUnusable(Exception e) => e is JsonException or NotSupportedException or IOException or UnauthorizedAccessException;
-
-  private bool IsWorthSaving(List<Entry> entries) =>
-    entries.Count != _saved.Count
-    || entries.Zip(_saved).Any(p => p.First.Known.ReadAt - p.Second.Known.ReadAt >= LongestDelay || WithoutTime(p.First) != WithoutTime(p.Second));
-
-  /// <summary>Compared as text, as records with lists in them are only equal when they are the same object.</summary>
-  private static string WithoutTime(Entry entry) =>
-    JsonSerializer.Serialize(entry with { Known = entry.Known with { ReadAt = default } }, Settings.Format);
-
-  private static bool IsFor(Entry entry, Assignment assignment) =>
-    string.Equals(entry.AccountId, assignment.Account.Id, StringComparison.OrdinalIgnoreCase)
-    && entry.ChildId == assignment.Child.Id && entry.DeviceId == assignment.FollowedDevice.Id;
 }

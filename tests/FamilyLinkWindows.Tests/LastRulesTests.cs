@@ -1,18 +1,23 @@
 using System.Text.Json;
 using FamilyLink.Core;
+using FamilyLink.Reader;
 
 namespace FamilyLinkWindows.Tests;
 
 public sealed class LastRulesTests : IDisposable
 {
-  private static readonly Assignment Kid = DryRunTests.AnasPhone;
+  private static readonly Assignment Kid = Samples.AnasPhone;
   private readonly string _directory = Directory.CreateTempSubdirectory("FamilyLinkWindowsTests-").FullName;
 
   private string Path => System.IO.Path.Combine(_directory, "last-rules.json");
 
   public void Dispose() => Directory.Delete(_directory, recursive: true);
 
-  private static DateTimeOffset At(int hour, int minute = 0) => DryRunTests.At(hour, minute);
+  private void Save(KnownRules known, ReadFailure? failure = null) => new LastRules(Path).Save(
+    new Dictionary<Assignment, KnownRules> { [Kid] = known },
+    new(At(19), null, failure is null ? new Dictionary<Assignment, ReadFailure>() : new() { [Kid] = failure }));
+
+  private static DateTimeOffset At(int hour, int minute = 0) => Samples.At(hour, minute);
 
   /// <summary>Every kind of rule, so that none can get lost in the file.</summary>
   private static ScreenTimeRules Everything(ParentAction? action) => new()
@@ -36,8 +41,8 @@ public sealed class LastRulesTests : IDisposable
     ParentAction?[] actions = [null, new ParentAction.Lock(), new ParentAction.Unlock(At(17)), new ParentAction.Bonus(At(17), TimeSpan.FromMinutes(45))];
     var known = new KnownRules(Everything(actions[action]), At(18)).Failed(At(18, 5), needsParent: true);
 
-    new LastRules(Path).Save(new Dictionary<Assignment, KnownRules> { [Kid] = known });
-    var loaded = Assert.Single(new LastRules(Path).Load([Kid])).Value;
+    Save(known);
+    var loaded = new LastRules(Path).Read()!.FindKnown(Kid)!;
 
     Assert.Equal((known.ReadAt, known.FailingSince, known.NeedsParent, known.Rules.Action), (loaded.ReadAt, loaded.FailingSince, loaded.NeedsParent, loaded.Rules.Action));
     Assert.Equal(known.Rules.Windows, loaded.Rules.Windows);
@@ -49,25 +54,25 @@ public sealed class LastRulesTests : IDisposable
   }
 
   [Fact]
-  public void WithoutAFile_NothingIsKnown() => Assert.Empty(new LastRules(Path).Load([Kid]));
+  public void WithoutAFile_NothingIsKnown() => Assert.Null(new LastRules(Path).Read());
 
   [Fact]
   public void AnotherAccountChildOrDevice_StartsWithoutRules()
   {
-    new LastRules(Path).Save(new Dictionary<Assignment, KnownRules> { [Kid] = new(new(), At(18)) });
-    Dictionary<Assignment, KnownRules> Load(Assignment assignment) => new LastRules(Path).Load([assignment]);
+    Save(new(new(), At(18)));
+    KnownRules? Load(Assignment assignment) => new LastRules(Path).Read()!.FindKnown(assignment);
 
-    Assert.Empty(Load(Kid with { Account = new("S-1-5-21-1-1-1-1009", "kid") }));
-    Assert.Empty(Load(Kid with { Child = new("child-ivo", "Ana") }));
-    Assert.Empty(Load(Kid with { FollowedDevice = new("ana-tablet", "Phone 1") }));
+    Assert.Null(Load(Kid with { Account = new("S-1-5-21-1-1-1-1009", "kid") }));
+    Assert.Null(Load(Kid with { Child = new("child-ivo", "Ana") }));
+    Assert.Null(Load(Kid with { FollowedDevice = new("ana-tablet", "Phone 1") }));
     // A new name or another switch does not make it somebody else.
-    Assert.Single(Load(Kid with { Account = Kid.Account with { Name = "ana" }, Enforce = new() { Bedtime = false } }));
+    Assert.NotNull(Load(Kid with { Account = Kid.Account with { Name = "ana" }, Enforce = new() { Bedtime = false } }));
   }
 
   [Fact]
   public void TheFile_HoldsNoNames()
   {
-    new LastRules(Path).Save(new Dictionary<Assignment, KnownRules> { [Kid] = new(new(), At(18)) });
+    Save(new(new(), At(18)));
 
     var text = File.ReadAllText(Path);
     Assert.DoesNotContain("Phone 1", text, StringComparison.Ordinal);
@@ -78,41 +83,46 @@ public sealed class LastRulesTests : IDisposable
   [Theory]
   [InlineData("")]
   [InlineData("null")]
-  [InlineData("""{ "version": 1, "ent""")]
-  [InlineData("""{ "version": 1 }""")]
-  [InlineData("""{ "version": 2, "entries": [] }""")]
-  [InlineData("""{ "version": 1, "entries": [], "more": 1 }""")]
+  [InlineData("""{ "version": 2, "ent""")]
+  [InlineData("""{ "version": 2 }""")]
+  [InlineData("""{ "version": 1, "entries": [], "lastAttempt": null }""")]
+  [InlineData("""{ "version": 2, "entries": [], "lastAttempt": null, "more": 1 }""")]
   public void AnUnusableFile_IsReported_AndReplaced(string text)
   {
     File.WriteAllText(Path, text);
     var lastRules = new LastRules(Path);
 
-    Assert.Contains(Path, Assert.Throws<SettingsException>(() => lastRules.Load([Kid])).Message, StringComparison.Ordinal);
-    lastRules.Save(new Dictionary<Assignment, KnownRules> { [Kid] = new(new(), At(18)) });
+    Assert.Contains(Path, Assert.Throws<SettingsException>(() => lastRules.Read()).Message, StringComparison.Ordinal);
+    Assert.Null(lastRules.TryRead());
+    Save(new(new(), At(18)));
 
-    Assert.Single(new LastRules(Path).Load([Kid]));
+    Assert.NotNull(lastRules.Read()!.FindKnown(Kid));
   }
 
-  /// <summary>It runs all day, and usually nothing changes between two reads.</summary>
   [Fact]
-  public void TheFile_IsOnlyWrittenWhenThatIsWorthIt()
+  public void HowTheLastReadWent_IsKept()
   {
-    var lastRules = new LastRules(Path);
-    bool Writes(KnownRules known)
-    {
-      File.Delete(Path);
-      lastRules.Save(new Dictionary<Assignment, KnownRules> { [Kid] = known });
-      return File.Exists(Path);
-    }
+    var failure = new ReadFailure(ReadProblem.SignedOut, "The Google sign-in has expired.");
+    Save(new(new(), At(18)), failure);
 
-    Assert.True(Writes(new(Everything(null), At(12))));
-    Assert.False(Writes(new(Everything(null), At(12, 5))));
-    Assert.True(Writes(new(Everything(new ParentAction.Lock()), At(12, 10))));
-    Assert.False(Writes(new(Everything(new ParentAction.Lock()), At(13, 9))));
-    Assert.True(Writes(new(Everything(new ParentAction.Lock()), At(13, 10))));
-    var failed = new KnownRules(Everything(new ParentAction.Lock()), At(13, 10)).Failed(At(13, 15), needsParent: false);
-    Assert.True(Writes(failed));
-    Assert.False(Writes(failed.Failed(At(13, 16), needsParent: false)));
-    Assert.True(Writes(failed.Failed(At(13, 17), needsParent: true)));
+    var report = new LastRules(Path).Read()!;
+
+    Assert.Equal(At(19), report.At);
+    Assert.Equal(failure, report.FindFailure(Kid));
+    Assert.Null(report.FindFailure(Kid with { FollowedDevice = new("ana-tablet", "Tablet 2") }));
+  }
+
+  /// <summary>A reader that lost its file must not make the decider forget the rules too.</summary>
+  [Fact]
+  public void AReportWithoutRules_KeepsTheEarlierOnes_AndTheirGracePeriodStarts()
+  {
+    var earlier = new RulesReport(At(18), null, [new("id", "child", "device", new(Everything(null), At(18)))], []);
+    var later = new RulesReport(At(19), null, [], [new("ID", "child", "device", ReadFailure.DeviceIsGone)]);
+
+    var kept = Assert.Single(later.KeepFrom(earlier).Known).Known;
+
+    Assert.Equal((At(18), At(19), true), (kept.ReadAt, kept.FailingSince, kept.NeedsParent));
+    Assert.Same(earlier, earlier.KeepFrom(null));
+    Assert.Equal(earlier.Known, earlier.KeepFrom(later).Known);
   }
 }

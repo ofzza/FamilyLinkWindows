@@ -48,10 +48,10 @@ internal static class SetupCommand
     await using var reader = new InstalledReader(data, service, new WindowsReaderUser(), TimeProvider.System);
     Console.WriteLine("This sets up the installed program.");
     reader.EnsureRunning();
-    return await AskAsync(settings, reader, reader.Save, reader.Status);
+    return await AskAsync(settings, reader, reader.Save, reader.Describe);
   }
 
-  private static async Task<bool> AskAsync(Settings settings, IFamilyLinkReader reader, Action<Settings> save, Func<TimeZoneInfo, string>? status = null)
+  private static async Task<bool> AskAsync(Settings settings, IFamilyLinkReader reader, Action<Settings> save, Func<Settings, IReadOnlyList<string>>? status = null)
   {
     // Windows shows nothing of what runs in session 0, which is also where SSH puts its commands.
     using var process = Process.GetCurrentProcess();
@@ -67,7 +67,7 @@ internal static class SetupCommand
   private static async Task<InstalledDirectories?> FindDirectoriesAsync()
   {
     InstalledDirectories? found = null;
-    await ServiceProgram.RunAsync([], ProgramSetup.Define((builder, service) =>
+    await ServiceProgram.RunAsync(["--service", "reader"], ProgramSetup.Define((_, builder, service) =>
     {
       found = service.Installed;
       builder.Logging.ClearProviders();

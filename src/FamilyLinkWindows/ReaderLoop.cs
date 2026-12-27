@@ -30,23 +30,36 @@ internal sealed class ReaderLoop(Settings settings, IFamilyLinkReader reader, La
 
   public async Task RunAsync(TimeProvider time, CancellationToken cancellationToken)
   {
+    Load();
+    while (true)
+    {
+      await Task.Delay(await ReadAsync(time, cancellationToken), time, cancellationToken);
+    }
+  }
+
+  /// <summary>Continues with what was known before the program was started.</summary>
+  internal void Load()
+  {
     try
     {
-      _rules.Known = lastRules.Load(settings.Assignments);
+      var report = lastRules.Read();
+      foreach (var assignment in settings.Assignments)
+      {
+        if (report?.FindKnown(assignment) is { } known)
+        {
+          _rules.Known[assignment] = known;
+        }
+      }
     }
     catch (SettingsException e)
     {
       log.LogWarning("{Problem} They are read again.", e.Message);
     }
-    while (true)
-    {
-      var works = await ReadAsync(time, cancellationToken);
-      await Task.Delay(TimeSpan.FromMinutes(works ? settings.ReadEveryMinutes : RulesTracker.RetryMinutes), time, cancellationToken);
-    }
   }
 
-  /// <returns>Whether everything that is needed could be read.</returns>
-  private async Task<bool> ReadAsync(TimeProvider time, CancellationToken cancellationToken)
+  /// <summary>Reads once.</summary>
+  /// <returns>How long to wait until the next read.</returns>
+  internal async Task<TimeSpan> ReadAsync(TimeProvider time, CancellationToken cancellationToken)
   {
     var now = time.GetUtcNow();
     await _rules.ReadAsync(now, cancellationToken);
@@ -68,7 +81,8 @@ internal sealed class ReaderLoop(Settings settings, IFamilyLinkReader reader, La
     Save(() => lastRules.Save(_rules.Known, new(time.GetUtcNow(), general, _rules.Failures)));
     Report([.. _rules.Failures.Values, .. general is null ? (ReadFailure[])[] : [general]]);
     // The rules matter more than the family, which can wait for the next read.
-    return _rules.Failures.Count == 0 && (general is null || settings.Assignments.Count > 0);
+    var works = _rules.Failures.Count == 0 && (general is null || settings.Assignments.Count > 0);
+    return TimeSpan.FromMinutes(works ? settings.ReadEveryMinutes : RulesTracker.RetryMinutes);
   }
 
   /// <summary>Only what kind of problem there is counts as a change, as the details can differ at every attempt.</summary>

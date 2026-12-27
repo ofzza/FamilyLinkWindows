@@ -24,7 +24,7 @@ public sealed class SettingsTests : IDisposable
   [Fact]
   public void TheFile_CanBeReadAndChangedByHand()
   {
-    new Settings { TimeZone = "Europe/Zagreb", Assignments = [DryRunTests.AnasPhone with { Child = new("child-ana", "Šime") }] }.Save(File);
+    new Settings { TimeZone = "Europe/Zagreb", Assignments = [Samples.AnasPhone with { Child = new("child-ana", "Šime") }] }.Save(File);
 
     Assert.Equal("""
       {
@@ -33,7 +33,8 @@ public sealed class SettingsTests : IDisposable
         "timeZone": "Europe/Zagreb",
         "gracePeriod": {
           "offlineHours": 24,
-          "needsParentHours": 24
+          "needsParentHours": 24,
+          "readerStartMinutes": 2
         },
         "assignments": [
           {
@@ -64,7 +65,7 @@ public sealed class SettingsTests : IDisposable
   [Fact]
   public void WhatIsSaved_IsLoadedAgain()
   {
-    var assignment = DryRunTests.AnasPhone with { Enforce = new() { SchoolTime = true, Bedtime = false } };
+    var assignment = Samples.AnasPhone with { Enforce = new() { SchoolTime = true, Bedtime = false } };
     new Settings().Save(File);
     new Settings { ReadEveryMinutes = 1, Browser = BrowserKind.Chrome, Assignments = [assignment] }.Save(File);
 
@@ -107,10 +108,30 @@ public sealed class SettingsTests : IDisposable
     Assert.Equal(new(null, TimeSpan.FromHours(24)), Settings.Load(File).GracePeriod.ToPeriods());
   }
 
+  [Theory]
+  [InlineData(0, true)]
+  [InlineData(60, true)]
+  [InlineData(61, false)]
+  [InlineData(-1, false)]
+  public void TheTimeForTheReaderToStart_IsLimited(int minutes, bool isAllowed)
+  {
+    System.IO.File.WriteAllText(File, $$"""{ "gracePeriod": { "readerStartMinutes": {{minutes}} } }""");
+
+    Assert.Equal(2, new Settings().GracePeriod.ReaderStartMinutes);
+    if (isAllowed)
+    {
+      Assert.Equal(minutes, Settings.Load(File).GracePeriod.ReaderStartMinutes);
+    }
+    else
+    {
+      Assert.Contains("readerStartMinutes", Assert.Throws<SettingsException>(() => Settings.Load(File)).Message, StringComparison.Ordinal);
+    }
+  }
+
   /// <summary>Otherwise it would be up to chance which of the two rules apply.</summary>
   [Fact]
   public void AnAccount_CanOnlyBeSetUpOnce() =>
-    Assert.Throws<SettingsException>(() => new Settings { Assignments = [DryRunTests.AnasPhone, DryRunTests.AnasPhone with { Child = new("child-ivo", "Ivo") }] }.Save(File));
+    Assert.Throws<SettingsException>(() => new Settings { Assignments = [Samples.AnasPhone, Samples.AnasPhone with { Child = new("child-ivo", "Ivo") }] }.Save(File));
 
   /// <summary>Two browsers cannot share a sign-in, so --setup has to wait until the dry run has ended.</summary>
   [Fact]

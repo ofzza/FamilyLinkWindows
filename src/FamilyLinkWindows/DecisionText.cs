@@ -10,21 +10,22 @@ internal sealed class DecisionText(ScreenTimePolicy policy, GracePeriods periods
   private static readonly ScreenTimeUsage NotCounted = new(TimeSpan.Zero);
   private const int MostSteps = 20;
 
-  /// <returns>The text, and when it stops being right if nothing else changes.</returns>
-  public (string Text, DateTimeOffset? Until) Describe(KnownRules known, DateTimeOffset now)
+  /// <param name="known">The rules that decide.</param>
+  /// <param name="now">The time to decide for.</param>
+  /// <param name="seenFrom">The time that days are named from, which is normally the same.</param>
+  public string Describe(KnownRules known, DateTimeOffset now, DateTimeOffset seenFrom)
   {
     var withoutLimit = known with
     {
       Rules = known.Rules with { DailyLimits = new Dictionary<DayOfWeek, int>(), DailyLimitChanges = new Dictionary<DateOnly, int>() },
     };
     var decision = policy.Evaluate(withoutLimit, periods, NotCounted, now);
-    var text = decision.Allowed ? Allowed(withoutLimit, decision, now) : $"would lock: {Reason(decision, now)}";
+    var text = decision.Allowed ? Allowed(withoutLimit, decision, seenFrom) : $"would lock: {Reason(decision, seenFrom)}";
     if (decision.Reason != AccessReason.RulesTooOld && policy.DailyLimit(known.Rules, now) is { } limit)
     {
       text += $". Daily limit of {limit.TotalMinutes:0} minutes, which is not applied yet";
     }
-    var graceEnds = known.GraceEnds(periods);
-    return (text, graceEnds > now && !(decision.Until < graceEnds) ? graceEnds : decision.Until);
+    return text;
   }
 
   /// <summary>Leaves out the day only for today and the coming morning, when nobody would take it for another day.</summary>

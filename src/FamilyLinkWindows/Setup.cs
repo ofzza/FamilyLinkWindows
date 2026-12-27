@@ -16,10 +16,10 @@ namespace FamilyLinkWindows;
 /// <param name="timeZones">Every time zone to choose from.</param>
 /// <param name="input">What the parent types.</param>
 /// <param name="output">What the parent sees.</param>
-/// <param name="status">How the installed reader is doing, or <see langword="null"/> when there is none.</param>
+/// <param name="status">How the installed program is doing, line by line, or <see langword="null"/> when there is none.</param>
 internal sealed class Setup(
   IFamilyLinkReader reader, IWindowsAccounts accounts, Action<Settings> save, bool canOpenWindow,
-  TimeProvider time, TimeZoneInfo windowsTimeZone, IReadOnlyList<TimeZoneInfo> timeZones, TextReader input, TextWriter output, Func<TimeZoneInfo, string>? status = null)
+  TimeProvider time, TimeZoneInfo windowsTimeZone, IReadOnlyList<TimeZoneInfo> timeZones, TextReader input, TextWriter output, Func<Settings, IReadOnlyList<string>>? status = null)
 {
   private const int MostTimeZones = 20;
 
@@ -57,9 +57,9 @@ internal sealed class Setup(
           choices.Add(new($"Remove {assignment.Account.Name}", () => Task.FromResult(Remove(settings, assignment))));
         }
         output.WriteLine($"  Time zone: {settings.FindTimeZone()!.DisplayName}");
-        if (status is not null)
+        foreach (var line in status?.Invoke(settings) ?? [])
         {
-          output.WriteLine($"  {status(settings.FindTimeZone()!)}");
+          output.WriteLine($"  {line}");
         }
         choices.Add(new("Change the time zone", () => Task.FromResult(ChooseTimeZone(settings))));
         choices.Add(new("Sign in with another Google account", async () =>
@@ -246,7 +246,12 @@ internal sealed class Setup(
   {
     save(settings);
     output.WriteLine("Saved. This is what applies now:");
-    await new DryRun(settings with { Assignments = [changed] }, reader, settings.FindTimeZone()!, output).ReadAsync(time.GetUtcNow(), cancellationToken);
+    var now = time.GetUtcNow();
+    var timeZone = settings.FindTimeZone()!;
+    var rules = new RulesTracker(settings with { Assignments = [changed] }, reader, timeZone);
+    await rules.ReadAsync(now, cancellationToken);
+    var decision = new Decisions(settings, timeZone, now).Decide(rules.Known.GetValueOrDefault(changed), rules.Failures.GetValueOrDefault(changed), changed.Enforce, now);
+    output.WriteLine($"{TimeZoneInfo.ConvertTime(now, timeZone):HH:mm}  {changed.Account.Name} follows {changed.FollowedDevice.Name}: {decision.Text}");
     return settings;
   }
 

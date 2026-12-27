@@ -11,6 +11,7 @@ internal sealed class FakeWindows : IReaderUser, IReaderService
   public string? ServicePassword { get; private set; }
   public bool IsFolderInUse { get; set; }
   public bool IsRunning { get; set; }
+  public bool IsDeciderRunning { get; set; } = true;
 
   /// <summary>What the reader does as soon as it runs, and what happens while the window is open.</summary>
   public Action OnStart { get; set; } = () => { };

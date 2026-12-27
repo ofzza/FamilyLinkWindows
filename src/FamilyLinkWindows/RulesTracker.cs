@@ -23,8 +23,8 @@ internal sealed record ReadFailure(ReadProblem? Problem, string Message)
 }
 
 /// <summary>
-/// Reads the rules of every assignment, and keeps the last known ones when that fails. Used by the reader and by the dry
-/// run, so that both treat a failure in the same way.
+/// Reads the rules of every assignment, and keeps the last known ones when that fails. Used by the reader, and by
+/// <c>--setup</c> to show what a change does.
 /// </summary>
 /// <param name="settings">Whom to follow.</param>
 /// <param name="reader">Reads Family Link.</param>
@@ -37,7 +37,7 @@ internal sealed class RulesTracker(Settings settings, IFamilyLinkReader reader, 
   private readonly Dictionary<Assignment, ReadFailure> _failures = [];
 
   /// <summary>The last known rules of each assignment. Missing when they were never read.</summary>
-  public Dictionary<Assignment, KnownRules> Known { get; set; } = [];
+  public Dictionary<Assignment, KnownRules> Known { get; } = [];
 
   /// <summary>What went wrong at the last read.</summary>
   public IReadOnlyDictionary<Assignment, ReadFailure> Failures => _failures;

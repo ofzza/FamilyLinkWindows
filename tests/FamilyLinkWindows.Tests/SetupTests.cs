@@ -1,6 +1,6 @@
 using FamilyLink.Core;
 using FamilyLink.Reader;
-using static FamilyLinkWindows.Tests.DryRunTests;
+using static FamilyLinkWindows.Tests.Samples;
 
 namespace FamilyLinkWindows.Tests;
 

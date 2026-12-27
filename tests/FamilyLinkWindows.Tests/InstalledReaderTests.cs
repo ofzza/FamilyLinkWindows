@@ -1,6 +1,6 @@
 using FamilyLink.Core;
 using FamilyLink.Reader;
-using static FamilyLinkWindows.Tests.DryRunTests;
+using static FamilyLinkWindows.Tests.Samples;
 
 namespace FamilyLinkWindows.Tests;
 
@@ -12,7 +12,7 @@ public sealed class InstalledReaderTests : IDisposable
   private readonly CancellationTokenSource _stop = new();
   private readonly DataDirectory _data;
   private readonly InstalledReader _reader;
-  private DateTimeOffset _lastRead = At(17);
+  private DateTimeOffset _lastRead = At(17, 50);
 
   public InstalledReaderTests()
   {
@@ -85,7 +85,7 @@ public sealed class InstalledReaderTests : IDisposable
     Assert.Equal(["stop", "start"], _windows.Steps);
     Assert.Single(Settings.Load(_data.SettingsFile).Assignments);
     Assert.IsType<ParentAction.Lock>((await ReadRules())["ana-phone"].Action);
-    Assert.Equal("The last read at 2026-12-25 17:02 worked.", _reader.Status(Zagreb));
+    Assert.Equal("The last read at 2026-12-25 17:52 worked.", _reader.Status(Zagreb));
   }
 
   [Fact]
@@ -198,7 +198,7 @@ public sealed class InstalledReaderTests : IDisposable
     var output = new StringWriter();
     var accounts = new OneAccount();
     var setup = new Setup(_reader, accounts, _reader.Save, canOpenWindow: true, new FakeTime(At(18), At(19), _stop), Zagreb, [Zagreb],
-      new StringReader("y\ny\n1\n1\n1\n0"), output, _reader.Status);
+      new StringReader("y\ny\n1\n1\n1\n0"), output, _reader.Describe);
 
     Assert.True(await setup.RunAsync(new(), Token));
 
@@ -206,6 +206,8 @@ public sealed class InstalledReaderTests : IDisposable
     Assert.Equal(Zagreb.Id, saved.TimeZone);
     Assert.Equal("ana-phone", Assert.Single(saved.Assignments).FollowedDevice.Id);
     Assert.Contains("18:00  kid follows Phone 1: allowed, and nothing is planned.", output.ToString(), StringComparison.Ordinal);
+    Assert.Contains("  Now for kid: allowed, and nothing is planned.", output.ToString(), StringComparison.Ordinal);
+    Assert.Contains("  The decider is running.", output.ToString(), StringComparison.Ordinal);
     Assert.Contains("  The last read at 2026-12-25 17:", output.ToString(), StringComparison.Ordinal);
   }
 

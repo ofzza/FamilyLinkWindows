@@ -10,6 +10,9 @@ internal interface IReaderService
 {
   bool IsRunning { get; }
 
+  /// <summary>Whether the other service runs, which decides.</summary>
+  bool IsDeciderRunning { get; }
+
   /// <summary>Returns once it runs.</summary>
   void Start();
 
@@ -50,12 +53,28 @@ internal sealed class InstalledReader(DataDirectory data, IReaderService service
     {
       return "The reader is not running. The event log of Windows may say why.";
     }
-    if (_lastRules.FindLastAttempt() is not { } last || last.At == _outdated)
+    if (_lastRules.TryRead() is not { } last || last.At == _outdated)
     {
       return "The reader is running, and has not reported yet.";
     }
     var at = TimeZoneInfo.ConvertTime(last.At, timeZone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
     return last.AllFailures.FirstOrDefault() is { } failure ? $"The last read at {at} failed. {failure.Advice}" : $"The last read at {at} worked.";
+  }
+
+  /// <summary>What applies to each account now, as the decider sees it, and how both services are doing.</summary>
+  public IReadOnlyList<string> Describe(Settings settings)
+  {
+    var now = time.GetUtcNow();
+    var timeZone = settings.FindTimeZone()!;
+    // Without extra time for the start, as nobody knows here when the decider has started.
+    var decisions = new Decisions(settings, timeZone, DateTimeOffset.MinValue);
+    var report = _lastRules.TryRead();
+    return
+    [
+      .. settings.Assignments.Select(a => $"Now for {a.Account.Name}: {decisions.Decide(a, report, now).Text}"),
+      Status(timeZone),
+      service.IsDeciderRunning ? "The decider is running." : "The decider is not running. Use --start, or --install when the program is from before it existed.",
+    ];
   }
 
   /// <summary>Starts the reader when somebody has stopped it, for example by closing the terminal during a sign-in.</summary>
@@ -93,11 +112,12 @@ internal sealed class InstalledReader(DataDirectory data, IReaderService service
   {
     var last = await WaitForReadAsync(cancellationToken);
     // A device that is gone is only missing, as when Family Link is read directly.
-    if (last.Failures.FirstOrDefault(f => f.ChildId == childId && f.Failure.Problem is not null).Failure is { } failure)
+    if (last.Failed.FirstOrDefault(f => f.ChildId == childId && f.Failure.Problem is not null)?.Failure is { } failure)
     {
       throw Exception(failure);
     }
-    return last.Rules.Where(r => r.ChildId == childId).DistinctBy(r => r.DeviceId, StringComparer.Ordinal).ToDictionary(r => r.DeviceId, r => r.Rules, StringComparer.Ordinal);
+    return last.Known.Where(k => k.ChildId == childId && !last.Failed.Any(f => f.AccountId == k.AccountId))
+      .DistinctBy(k => k.DeviceId, StringComparer.Ordinal).ToDictionary(k => k.DeviceId, k => k.Known.Rules, StringComparer.Ordinal);
   }
 
   /// <summary>
@@ -160,7 +180,7 @@ internal sealed class InstalledReader(DataDirectory data, IReaderService service
     try
     {
       service.Stop();
-      _outdated = _lastRules.FindLastAttempt()?.At;
+      _outdated = _lastRules.TryRead()?.At;
       service.Start();
     }
     catch (Exception e)
@@ -170,12 +190,12 @@ internal sealed class InstalledReader(DataDirectory data, IReaderService service
   }
 
   /// <summary>Waits for a read with the current settings.</summary>
-  private async Task<LastAttempt> WaitForReadAsync(CancellationToken cancellationToken)
+  private async Task<RulesReport> WaitForReadAsync(CancellationToken cancellationToken)
   {
     var end = time.GetUtcNow() + LongestWait;
     while (true)
     {
-      if (_lastRules.FindLastAttempt() is { } last && last.At != _outdated)
+      if (_lastRules.TryRead() is { } last && last.At != _outdated)
       {
         return last;
       }

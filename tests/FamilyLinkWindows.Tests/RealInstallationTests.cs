@@ -35,17 +35,32 @@ public sealed class RealInstallationTests
     return process.ExitCode + (await output + await error);
   }
 
-  private static async Task<LastAttempt> WaitForRead(DateTimeOffset after)
+  private static async Task<RulesReport> WaitForRead(DateTimeOffset after)
   {
     for (var i = 0; i < 60; i++)
     {
-      if (new LastRules(LastRulesFile).FindLastAttempt() is { } last && last.At > after)
+      if (new LastRules(LastRulesFile).TryRead() is { } last && last.At > after)
       {
         return last;
       }
       await Task.Delay(1000, TestContext.Current.CancellationToken);
     }
     throw new TimeoutException("The reader has not reported.");
+  }
+
+  private static Task<string> Events() => RunWindows("wevtutil.exe", "qe", "Application", "/q:*[System[Provider[@Name='FamilyLinkWindows']]]", "/f:text");
+
+  private static async Task WaitForEvent(string text)
+  {
+    for (var i = 0; i < 60; i++)
+    {
+      if ((await Events()).Contains(text, StringComparison.Ordinal))
+      {
+        return;
+      }
+      await Task.Delay(1000, TestContext.Current.CancellationToken);
+    }
+    throw new TimeoutException($"The event log has no entry with '{text}'.");
   }
 
   // One test, as only one installation can exist at a time.
@@ -69,16 +84,24 @@ public sealed class RealInstallationTests
       Assert.False(user.IsAdministrator);
       Assert.DoesNotContain(new WindowsAccounts().List(), a => a.Id == user.Id);
       Assert.Equal(ReadProblem.SignedOut, (await WaitForRead(start)).General!.Problem);
-      Assert.Contains("Nobody has signed in", await RunWindows("wevtutil.exe", "qe", "Application", "/q:*[System[Provider[@Name='FamilyLinkWindows']]]", "/f:text"), StringComparison.Ordinal);
+      await WaitForEvent("Nobody has signed in");
+      await WaitForEvent("The decider has started");
+      await Run("FamilyLinkWindows.decider is installed: running.", 0, "--status");
 
       start = DateTimeOffset.UtcNow;
-      File.WriteAllText(Path.Combine(Data, "shared", "settings.json"), "{}");
-      await Run("Updated FamilyLinkWindows.reader", 0, "--install");
+      File.WriteAllText(Path.Combine(Data, "shared", "settings.json"), """
+        { "timeZone": "Europe/Zagreb", "assignments": [{ "account": { "id": "S-1-5-21-1-1-1-1001", "name": "test-account" }, "child": { "id": "c", "name": "test-child" }, "followedDevice": { "id": "d", "name": "test-device" } }] }
+        """);
+      await Run("Updated FamilyLinkWindows.decider", 0, "--install");
       Assert.Equal(user, _user.Find());
+      await WaitForEvent("test-account: nothing is restricted");
+      Assert.DoesNotContain("test-child", await Events(), StringComparison.Ordinal);
+      Assert.DoesNotContain("test-device", await Events(), StringComparison.Ordinal);
       await WaitForRead(start);
 
       await Run("The Google sign-in is deleted.", 0, "--uninstall");
       Assert.False(WindowsReaderService.IsInstalled);
+      await Run("FamilyLinkWindows.decider is not installed.", 0, "--status");
       Assert.False(Directory.Exists(Path.Combine(Data, "main")));
       Assert.True(File.Exists(Path.Combine(Data, "shared", "settings.json")));
       Assert.Null(Registry.LocalMachine.OpenSubKey(WindowsReaderUser.EventSource));

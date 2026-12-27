@@ -59,6 +59,14 @@ internal sealed record GracePeriodSettings
   /// <summary>When it only works again once a parent does something, such as signing in.</summary>
   public int? NeedsParentHours { get; init; } = 24;
 
+  /// <summary>
+  /// How long the reader gets to report after a start, before a grace period that has ended because of its silence locks
+  /// the PC. While the reader is broken, every restart gives this much time.
+  /// </summary>
+  public int ReaderStartMinutes { get; init; } = 2;
+
+  public const int LongestReaderStart = 60;
+
   public GracePeriods ToPeriods() => new(Hours(OfflineHours), Hours(NeedsParentHours));
 
   private static TimeSpan? Hours(int? hours) => hours is { } h ? TimeSpan.FromHours(h) : null;
@@ -174,6 +182,10 @@ internal sealed record Settings
     if (new[] { GracePeriod.OfflineHours, GracePeriod.NeedsParentHours }.Any(h => h is < 0 or > GracePeriodSettings.Longest))
     {
       throw new SettingsException($"the hours of gracePeriod have to be 0 to {GracePeriodSettings.Longest}, or null for unlimited.");
+    }
+    if (GracePeriod.ReaderStartMinutes is < 0 or > GracePeriodSettings.LongestReaderStart)
+    {
+      throw new SettingsException($"readerStartMinutes of gracePeriod has to be 0 to {GracePeriodSettings.LongestReaderStart}.");
     }
     if (Assignments.GroupBy(a => a.Account.Id, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
     {
