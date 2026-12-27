@@ -97,7 +97,7 @@ There is no `.editorconfig` in this repository. Follow the surrounding code.
 
 `.github/workflows/ci.yml` runs on every pull request targeting `master` or `develop`, and on every push to either. It runs on an `[ubuntu-latest, windows-latest]` matrix with `fail-fast: false`. Steps: `dotnet restore FamilyLinkWindows.slnx` → `dotnet build -c Release --no-restore` → `dotnet test --solution FamilyLinkWindows.slnx -c Release --no-build`. In-progress runs are cancelled only for pull requests, never for `master`.
 
-`.github/dependabot.yml` opens weekly NuGet and github-actions updates against `develop`. All NuGet updates are grouped into one pull request.
+`.github/dependabot.yml` opens weekly NuGet and github-actions updates against `develop`. All NuGet updates are grouped into one pull request. New major versions of packages are left out, as a person decides on those: for now, everything stays on .NET 10 (LTS).
 
 **A workflow alone does not block merges.** To make it mandatory, set up branch protection on `master` / `develop` in the GitHub repo settings, with `CI / ubuntu-latest` and `CI / windows-latest` as required status checks. That is a repo setting, not a file in this repository.
 
