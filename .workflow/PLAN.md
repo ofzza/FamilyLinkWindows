@@ -15,7 +15,7 @@ Each part tests an assumption or gives something usable, and the riskiest assump
 | 1   | [Spike: hidden browser in a service](#part-1-spike-hidden-browser-in-a-service)                                                                                 | The design works at all                                                      | Done    |
 | 2   | [Spike: lock from a service](#part-2-spike-lock-from-a-service): lock a chosen account's session, lock it again after a sign-in, start a program in its session | The PC can be controlled as specified                                        | Done    |
 | 3   | [`DotNetSelfManagedService`](#part-3-dotnetselfmanagedservice): service or command line, install, uninstall, start, stop, restart, status                       | A reusable base for the service                                              | Done    |
-| 4   | Service in dry run: configurable account, child and device, read rules, saved for offline use, log of what it would do                                          | First real version, safe to leave running                                    | Outline |
+| 4   | [Service in dry run](#part-4-service-in-dry-run): configurable account, child and device, read rules, saved for offline use, log of what it would do            | First real version, safe to leave running                                    | Current |
 | 5   | Locking for the parent's locks, downtime and school time, with warnings, the grace period and the child's app                                                   | First usable version                                                         | Outline |
 | 6   | Parent's app: state, settings, Google sign-in, extending the grace period                                                                                       | Settings without editing files                                               | Outline |
 | 7   | Time on the PC, daily limit and bonus time                                                                                                                      | The daily limit works                                                        | Outline |
@@ -213,17 +213,68 @@ return await ServiceProgram.RunAsync(args, new()
 
 ## Part 4: Service in dry run
 
-Not planned yet.
+Split into four steps, each planned when the one before it is done:
 
-**Open points**
+| Step | What                                                                                | State   |
+| ---- | ----------------------------------------------------------------------------------- | ------- |
+| 4.1  | [Reading and dry run by hand](#step-41-reading-and-dry-run-by-hand), with `--setup` | Current |
+| 4.2  | Saved rules and the grace period                                                    | Outline |
+| 4.3  | Two services: one that runs the browser, and one that decides                       | Outline |
+| 4.4  | The other accounts for the browser                                                  | Outline |
+
+### Step 4.1: reading and dry run by hand
+
+**Status:** approved on 2026-12-27.
+
+**Goal:** a parent signs in and chooses whom to follow, and the program shows what it would do. It installs nothing and locks nothing. Serves must-haves 2, 4, 5, 6, 10, 13 and 15 of the specification.
+
+**Projects**
+
+- `src/FamilyLink.Reader`: opens the browser profile, reads Family Link inside its page, and turns the answer into the rules of `FamilyLink.Core`. Takes over the code of the first probe.
+- `src/FamilyLinkWindows`: the program, with `--setup`, the settings and the dry run. Built on `DotNetSelfManagedService`, through its relative path.
+- A test project for each.
+
+**Decisions**
+
+- **Where it keeps things by hand:** in `%LOCALAPPDATA%\FamilyLinkWindows`. Rejected: the current directory, as the parent's Google session could end up in a synced folder or a repository.
+- **An answer that is not fully understood** counts as "the rules cannot be read". The message says which part was not understood, without anything from the answer itself. Rejected: using the rest, as a missing bedtime would look as if there were none.
+- **Settings** are in one file, `settings.json`: a list of assignments, how often to read (every 5 minutes, at least 1), and which browser to use. An assignment holds a Windows account, a child, the followed device, and a switch for each kind of restriction, with school time off. Until part 6, the switches are only changed in the file.
+- **`--setup`** signs in when that is needed, then lists the assignments, and adds, changes or removes one by number. It lists the Windows accounts, and warns when the child's is an administrator, as the child could then remove the program. Rejected: refusing it. It can sign in again with another Google account.
+- **When no window can be opened**, as over SSH, `--setup` says that signing in has to be done at the PC. Nothing else is done for SSH: the rest works there or not.
+- **The sign-in** opens a normal browser window without automation, as Google often refuses automated ones. Afterwards the program reads once, to check that it worked.
+- **Browser:** Edge, as every Windows PC has it and part 1 has tested it in a service, or Chrome when the settings say so.
+- **The daily limit** is shown, but not applied, as the time on the PC is only counted from part 7 on.
+- **`--install`** is refused until step 4.3, with a message.
+- **CI** also checks out `DotNetSelfManagedService`, from its `develop`. Rejected: publishing a preview to NuGet now.
+- **New package:** `Microsoft.Playwright`, which controls the browser that is already installed. Approved on 2026-12-27.
+
+**Fragile**
+
+- Everything relies on Google's private interface. We live with that, and make sure to notice a change as early as possible: by not accepting anything unknown, and by naming the place.
+- A change to the library's `develop` can break CI here. Accepted, as both are worked on together.
+
+**Tests and documentation**
+
+- Google's answers are tested with invented ones, which contain no real ids or names: every kind of rule, changes for today, locks, bonus time, and answers that are cut off or changed. Each part of an answer that the rules depend on has a test in which it is missing or different.
+- `--setup` is tested with a stand-in for the terminal, the browser and the Windows accounts.
+- Updated: `README.md`, a README for each new project, `AGENTS.md`, and the glossary with these terms:
+  - **Followed device**: the child's Family Link device whose rules the PC applies.
+  - **Assignment**: a Windows account, with the child and the followed device it belongs to.
+  - **Dry run**: running without locking anything, and only showing what would happen.
+
+**Works when**, on the parent's PC, `--setup` finds the children and their devices, and the dry run shows a change made in Family Link, such as a lock or another bedtime, at the next read.
+
+**Open points of part 4**
 
 - [ ] The account that runs the browser, chosen when installing: a new limited user (the default), an existing account, or the parent's own (`self`). An account that does not exist, or a wrong password, makes the installation fail, and never leads to a new user silently. The account's name is shown before its password is asked for, in a window. Only a user that this application created is ever deleted.
 - [ ] Does the hidden browser work in a service that runs as an administrator? Only tested with a limited user. Needs a spike before `self` is offered.
 - [ ] Windows keeps the profile of a service's account in use until the PC is restarted, even after the service is removed. Deleting the user earlier leaves a folder behind that Windows no longer knows about. So `--uninstall` cannot remove the browser's user and its Google sign-in right away. How to finish that after a restart, and what to tell the parent?
   - Answered on 2026-12-26, details follow with the plan: the Google sign-in is in the application's own folder, and is deleted right away. Windows removes the user by itself after the next restart. `--uninstall` says so, and can be run again to check that it is gone, or to finish it.
-- [ ] Split into steps: 4.1 reading and dry run by hand, 4.2 saved rules and the grace period, 4.3 two services, 4.4 the other accounts. Any order is fine (2026-12-26).
-- [ ] `--setup` signs in, lists the children and their devices, and lets the parent choose by number. It stays as an alternative once the parent's app exists, so that a parent can also act from a remote terminal, such as SSH (2026-12-26). The Google sign-in itself needs a window, so what is possible without one?
-- [ ] The settings hold several Windows accounts from the start, each following its own child and device. Tested with one child for now (2026-12-26).
+- [x] Split into steps: 4.1 reading and dry run by hand, 4.2 saved rules and the grace period, 4.3 two services, 4.4 the other accounts. Any order is fine (2026-12-26).
+- [x] `--setup` signs in, lists the children and their devices, and lets the parent choose by number. It stays as an alternative once the parent's app exists, so that a parent can also act from a remote terminal, such as SSH (2026-12-26). The Google sign-in itself needs a window, so what is possible without one? Everything else, see step 4.1.
+- [x] The settings hold several Windows accounts from the start, each following its own child and device. Tested with one child for now (2026-12-26).
+
+- [ ] The library has `--purge`, and protected directories for each service. The browser's sign-in and the settings belong there, and `--uninstall` follows must-have 17 (for step 4.3).
 
 ## Known open issues
 
