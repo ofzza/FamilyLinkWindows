@@ -298,11 +298,25 @@ public sealed class SetupTests
     await RunInstalled(new(this), Empty, "1", "1", "1", "", "0");
     Assert.False(Assert.Single(_saved!.Assignments).Lock);
     Assert.Contains("kid follows Phone 1 of Ana. Locking is off", Output, StringComparison.Ordinal);
+    Assert.DoesNotContain("urgent notifications", Output, StringComparison.Ordinal);
 
     await RunInstalled(new(this), Empty, "1", "1", "1", "y", "0");
     Assert.True(Assert.Single(_saved!.Assignments).Lock);
     Assert.Contains("kid follows Phone 1 of Ana. Locking is on", Output, StringComparison.Ordinal);
+    Assert.Contains("Now sign in as kid once. When Windows asks whether \"Screen time\" may send urgent notifications, allow it", Output, StringComparison.Ordinal);
     Assert.DoesNotContain("right now", Output, StringComparison.Ordinal);
+  }
+
+  [Theory]
+  [InlineData(new[] { 15, 5, 1 }, "kid is warned 15, 5 and 1 minutes before")]
+  [InlineData(new[] { 1, 10 }, "kid is warned 10 and 1 minutes before")]
+  [InlineData(new[] { 1 }, "kid is warned 1 minute before")]
+  [InlineData(new int[0], "kid is not warned before")]
+  public async Task Locking_SaysWhenTheChildIsWarned(int[] times, string expected)
+  {
+    await RunInstalled(new(this), WithAnasPhone with { Timing = new() { WarnMinutesBefore = times } }, "3", "y", "0");
+
+    Assert.Contains(expected, Output, StringComparison.Ordinal);
   }
 
   [Fact]

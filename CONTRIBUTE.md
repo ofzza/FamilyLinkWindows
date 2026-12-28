@@ -41,6 +41,7 @@ Terms used across code, comments and documentation. Use them as defined here. A 
 | Term            | Meaning                                                                                 |
 | --------------- | --------------------------------------------------------------------------------------- |
 | Assignment      | A Windows account, with the child and the followed device it belongs to                 |
+| Child's app     | The program in the child's session that shows the time left and warns before a lock     |
 | Decider         | The service that decides what the PC does, with full rights                             |
 | Dry run         | Running without locking anything, and only showing what would happen                    |
 | Followed device | The child's Family Link device whose rules the PC applies                               |

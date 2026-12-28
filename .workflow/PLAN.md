@@ -16,7 +16,7 @@ Each part tests an assumption or gives something usable, and the riskiest assump
 | 2   | [Spike: lock from a service](#part-2-spike-lock-from-a-service): lock a chosen account's session, lock it again after a sign-in, start a program in its session | The PC can be controlled as specified                                        | Done    |
 | 3   | [`DotNetSelfManagedService`](#part-3-dotnetselfmanagedservice): service or command line, install, uninstall, start, stop, restart, status                       | A reusable base for the service                                              | Done    |
 | 4   | [Service in dry run](#part-4-service-in-dry-run): configurable account, child and device, read rules, saved for offline use, log of what it would do            | First real version, safe to leave running                                    | Current |
-| 5   | [Locking](#part-5-locking) for the parent's locks, downtime and school time, with warnings, the grace period and the child's app                                | First usable version                                                         | Current |
+| 5   | [Locking](#part-5-locking) for the parent's locks, downtime and school time, with warnings, the grace period and the child's app                                | First usable version                                                         | Done    |
 | 6   | Parent's app: state, settings, Google sign-in, extending the grace period                                                                                       | Settings without editing files                                               | Outline |
 | 7   | Time on the PC, daily limit and bonus time                                                                                                                      | The daily limit works                                                        | Outline |
 | 8   | Ask a parent, with a PIN                                                                                                                                        | A parent can grant time and extend the grace period from the child's session | Outline |
@@ -438,10 +438,10 @@ Split into five steps, each planned when the one before it is done:
 
 Split into two steps, each planned when the one before it is done:
 
-| Step | What                                                                                  | State   |
-| ---- | ------------------------------------------------------------------------------------- | ------- |
-| 5.1  | [Locking](#step-51-locking) for each account, off by default, and more time           | Done    |
-| 5.2  | [The child's app](#step-52-the-childs-app): warnings, asking for a parent, and muting | Current |
+| Step | What                                                                                  | State |
+| ---- | ------------------------------------------------------------------------------------- | ----- |
+| 5.1  | [Locking](#step-51-locking) for each account, off by default, and more time           | Done  |
+| 5.2  | [The child's app](#step-52-the-childs-app): warnings, asking for a parent, and muting | Done  |
 
 Rejected: the child's app first, as the riskier piece would come last. Until step 5.2, locking works without a warning, so it is only for the virtual machine.
 
@@ -496,7 +496,7 @@ Rejected: the child's app first, as the riskier piece would come last. Until ste
 
 ### Step 5.2: the child's app
 
-**Status:** approved on 2026-12-28.
+**Status:** done on 2026-12-28.
 
 **Goal:** the child sees how long the PC can be used, is warned before a foreseeable lock, and is asked to get a parent when the rules cannot be read. Serves must-haves 9, 18 and 21 of the specification.
 
@@ -519,6 +519,9 @@ Rejected: the child's app first, as the riskier piece would come last. Until ste
 - **Times** are shown in the time zone of the rules, and not in the one of Windows.
 - **Muting:** the first time an account is locked, the decider starts the app's program with `--mute` in that session, waits for it for a second at most, and then disconnects. When the child signs in too early, it only disconnects, as fast as before.
 - **Changes to a PC:** an entry in the registry of Windows for the name of the notifications, added after each installation or update, and removed by `--uninstall`. The app notes in the child's own profile that the first notification was sent.
+
+- **Times** for the warnings and for asking for a parent are in `settings.json` › `timing`, and the decider sends them to the app (2026-12-28, added while building). Rejected: fixed in the code.
+- **Behind the lock screen**, such as after Win+L, the sound is muted too when the lock begins, but not when the session is in the background, as somebody else may be using the PC (2026-12-28, added while building). Rejected: only muting when the desktop is showing.
 
 **Limits**
 

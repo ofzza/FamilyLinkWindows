@@ -1,0 +1,43 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace FamilyLinkWindows.Messages;
+
+/// <summary>Why the PC is locked, or will be.</summary>
+public enum LockReason
+{
+  /// <summary>A parent has locked it in Family Link.</summary>
+  Parent,
+  Bedtime,
+  SchoolTime,
+
+  /// <summary>The rules could not be read for too long.</summary>
+  RulesTooOld,
+}
+
+/// <summary>
+/// What the decider tells the child's app. It names no child, device or account, and all times are in the time zone of the
+/// rules, as a child can change the one of Windows.
+/// </summary>
+/// <param name="IsAllowed">Whether the PC can be used now.</param>
+/// <param name="LocksAt">When it locks, as far as that is known, or <see langword="null"/>.</param>
+/// <param name="Reason">Why it is locked, or will be at that time.</param>
+/// <param name="FailingSince">Since when the rules cannot be read, or <see langword="null"/> when that works.</param>
+/// <param name="GraceEnds">When it locks because of that, or <see langword="null"/> when it never does.</param>
+public sealed record ChildState(bool IsAllowed, DateTimeOffset? LocksAt, LockReason? Reason, DateTimeOffset? FailingSince, DateTimeOffset? GraceEnds)
+{
+  public WarningTimes Times { get; init; } = WarningTimes.Default;
+
+  private static readonly JsonSerializerOptions Format = new(JsonSerializerDefaults.Web)
+  {
+    Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+    RespectRequiredConstructorParameters = true,
+    RespectNullableAnnotations = true,
+  };
+
+  /// <summary>One line of text, for the connection between both programs.</summary>
+  public string ToLine() => JsonSerializer.Serialize(this, Format);
+
+  /// <exception cref="JsonException">It is something else.</exception>
+  public static ChildState Parse(string line) => JsonSerializer.Deserialize<ChildState>(line, Format) ?? throw new JsonException("The message is empty.");
+}

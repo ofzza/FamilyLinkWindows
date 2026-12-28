@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using FamilyLink.Core;
 using FamilyLink.Reader;
+using FamilyLinkWindows.Messages;
 
 namespace FamilyLinkWindows;
 
@@ -78,7 +79,7 @@ internal sealed record GracePeriodSettings
   private static TimeSpan? Hours(int? hours) => hours is { } h ? TimeSpan.FromHours(h) : null;
 }
 
-/// <summary>How often the decider works. Rarely needs a change, so <c>--setup</c> does not ask about it.</summary>
+/// <summary>How often the decider works, and when the child is told something. Rarely needs a change, so <c>--setup</c> does not ask about it.</summary>
 internal sealed record TimingSettings
 {
   public const int LongestDecide = 60;
@@ -93,6 +94,20 @@ internal sealed record TimingSettings
   /// desktop for about this long.
   /// </summary>
   public int CheckSessionsEveryMilliseconds { get; init; } = 250;
+
+  public const int MostWarnings = 10;
+  public const int LongestMinutes = 24 * 60;
+
+  /// <summary>How many minutes before a lock to warn the child. Empty for never.</summary>
+  public IReadOnlyList<int> WarnMinutesBefore { get; init; } = WarningTimes.Default.BeforeLock;
+
+  /// <summary>While the rules cannot be read, after how many minutes the child is asked to get a parent, and how often then.</summary>
+  public int AskForParentAfterMinutes { get; init; } = WarningTimes.Default.FirstReminder;
+
+  /// <inheritdoc cref="AskForParentAfterMinutes"/>
+  public int AskForParentEveryMinutes { get; init; } = WarningTimes.Default.ReminderEvery;
+
+  public WarningTimes ToWarningTimes() => new(WarnMinutesBefore, AskForParentAfterMinutes, AskForParentEveryMinutes);
 }
 
 /// <summary>What the parent has set up, kept in a file that can also be changed by hand.</summary>
@@ -219,6 +234,14 @@ internal sealed record Settings
     if (Timing.CheckSessionsEveryMilliseconds is < TimingSettings.ShortestCheck or > TimingSettings.LongestCheck)
     {
       throw new SettingsException($"checkSessionsEveryMilliseconds of timing has to be {TimingSettings.ShortestCheck} to {TimingSettings.LongestCheck}.");
+    }
+    if (Timing.WarnMinutesBefore.Count > TimingSettings.MostWarnings || Timing.WarnMinutesBefore.Any(m => m is < 1 or > TimingSettings.LongestMinutes))
+    {
+      throw new SettingsException($"warnMinutesBefore of timing has to be a list of up to {TimingSettings.MostWarnings} numbers from 1 to {TimingSettings.LongestMinutes}.");
+    }
+    if (Timing.AskForParentAfterMinutes is < 0 or > TimingSettings.LongestMinutes || Timing.AskForParentEveryMinutes is < 1 or > TimingSettings.LongestMinutes)
+    {
+      throw new SettingsException($"askForParentAfterMinutes of timing has to be 0 to {TimingSettings.LongestMinutes}, and askForParentEveryMinutes 1 to {TimingSettings.LongestMinutes}.");
     }
     if (Assignments.GroupBy(a => a.Account.Id, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
     {

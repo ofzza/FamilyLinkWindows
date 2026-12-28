@@ -28,9 +28,10 @@ internal static class ProgramSetup
         Without an argument, it reads the rules and shows what the PC would do. It locks nothing.
         Once it is installed, --setup is for the installed program, and needs administrator rights.
         """,
-      BeforeInstall = setup => Task.FromResult(SetupQuestions.BeforeInstall(setup)),
+      BeforeInstall = setup => Task.FromResult(SetupQuestions.BeforeInstall(setup, ChildAppSetup.HasDesktopRuntime())),
       AfterInstall = setup =>
       {
+        ChildAppSetup.AddNotifications();
         if (setup.InstalledBefore.Count == 0)
         {
           setup.Output.WriteLine("Nothing is restricted yet. Next, use --setup in a terminal with administrator rights.");
@@ -40,6 +41,7 @@ internal static class ProgramSetup
       BeforeUninstall = setup => Task.FromResult(questions.BeforeUninstall(setup)),
       AfterUninstall = setup =>
       {
+        ChildAppSetup.RemoveNotifications();
         // Otherwise it was done together with the service.
         if (setup.InstalledBefore.Count == 0)
         {
@@ -101,7 +103,7 @@ internal static class ProgramSetup
       builder.Logging.AddFilter<EventLogLoggerProvider>("FamilyLinkWindows", LogLevel.Information);
       builder.Services.AddSingleton<IHostedService>(services => name == Reader
         ? new ReaderService(() => DataDirectory.Open(service.WorkingDirectory, service.SharedDirectory), services.GetRequiredService<ILogger<ReaderService>>())
-        : new DeciderService(DataDirectory.OfReader(service.WorkingDirectory, service.SharedDirectory), services.GetRequiredService<ILogger<DeciderService>>(), new WindowsSessions()));
+        : new DeciderService(DataDirectory.OfReader(service.WorkingDirectory, service.SharedDirectory), services.GetRequiredService<ILogger<DeciderService>>(), new WindowsSessions(), new WindowsChildPrograms()));
       return;
     }
     // The library has already checked --service.
@@ -175,12 +177,14 @@ internal static class ProgramSetup
     }
   }
 
-  private sealed class DeciderService(DataDirectory data, ILogger log, IWindowsSessions? sessions = null) : BackgroundService
+  private sealed class DeciderService(DataDirectory data, ILogger log, IWindowsSessions? sessions = null, IChildPrograms? programs = null) : BackgroundService
   {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
       log.LogInformation("The decider has started.{Mode}", sessions is null ? " It only reports what this PC would do, and locks nothing." : "");
-      await new DeciderLoop(data, log, TimeProvider.System.GetUtcNow(), sessions is null ? null : new(sessions, log)).RunAsync(TimeProvider.System, stoppingToken);
+      // Ends the apps too, as an update could not replace their files otherwise.
+      using var apps = sessions is null || programs is null ? null : new ChildApps(sessions, programs, log);
+      await new DeciderLoop(data, log, TimeProvider.System.GetUtcNow(), sessions is null ? null : new(sessions, log, programs), apps).RunAsync(TimeProvider.System, stoppingToken);
     }
   }
 }

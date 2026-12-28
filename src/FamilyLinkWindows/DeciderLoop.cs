@@ -1,18 +1,23 @@
+using FamilyLinkWindows.Messages;
 using Microsoft.Extensions.Logging;
 
 namespace FamilyLinkWindows;
 
 /// <summary>
 /// The work of the decider: decides from what the reader leaves what the PC does, reports every change, and locks the
-/// accounts for which a parent has switched that on. It writes no files. What it logs ends up in the event log, which every user of the PC can read, so it only
-/// names Windows accounts.
+/// accounts for which a parent has switched that on. It writes no files. What it logs ends up in the event log, which every
+/// user of the PC can read, so it only names Windows accounts.
 /// </summary>
 /// <param name="data">Where the settings and the rules are.</param>
 /// <param name="log">Where to report changes.</param>
 /// <param name="startedAt">When it was started, from when on the reader has time to report.</param>
 /// <param name="sessions">Locks the accounts, or <see langword="null"/> by hand, when it only reports what it would do.</param>
-internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffset startedAt, SessionLock? sessions = null)
+/// <param name="apps">Keeps the child's app running for these accounts, or <see langword="null"/> by hand.</param>
+internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffset startedAt, SessionLock? sessions = null, ChildApps? apps = null)
 {
+  /// <summary>How often to look whether a child has signed in or ended the app, while nobody has to be locked.</summary>
+  private static readonly TimeSpan CheckApps = TimeSpan.FromSeconds(1);
+
   private readonly LastRules _lastRules = new(data.LastRulesFile);
 
   /// <summary>The last good settings.</summary>
@@ -27,6 +32,9 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
 
   /// <summary>The names of the accounts that have to be locked now, by their ids.</summary>
   private readonly Dictionary<string, string> _locked = new(StringComparer.OrdinalIgnoreCase);
+
+  /// <summary>The accounts that can be locked, with their names and what applies to them, by their ids.</summary>
+  private readonly Dictionary<string, (string Name, ChildState State)> _children = new(StringComparer.OrdinalIgnoreCase);
   private string? _reportedLocking;
   private bool _isSilent;
   private string? _settingsProblem;
@@ -39,12 +47,9 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
       Look(time.GetUtcNow());
       var timing = _settings?.Timing ?? new();
       var interval = TimeSpan.FromSeconds(timing.DecideEverySeconds);
-      if (_locked.Count == 0)
-      {
-        await Task.Delay(interval, time, cancellationToken);
-        continue;
-      }
-      var check = TimeSpan.FromMilliseconds(timing.CheckSessionsEveryMilliseconds);
+      var check = _locked.Count > 0 ? TimeSpan.FromMilliseconds(timing.CheckSessionsEveryMilliseconds)
+        : apps is not null && _children.Count > 0 ? CheckApps
+        : interval;
       check = check < interval ? check : interval;
       // Counted, and not compared with the clock, as that can be changed meanwhile.
       for (var checks = (int)(interval / check); checks > 0; checks--)
@@ -55,8 +60,13 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
     }
   }
 
-  /// <summary>Keeps everybody out who has to be, once.</summary>
-  internal void Hold(DateTimeOffset now) => sessions?.Hold(_locked, now);
+  /// <summary>Keeps everybody out who has to be, and the child's app running for the others, once.</summary>
+  internal void Hold(DateTimeOffset now)
+  {
+    sessions?.Hold(_locked, now);
+    // Afterwards, as locking must not wait for it.
+    apps?.Keep(_children, now);
+  }
 
   /// <summary>Looks at the files, and decides once.</summary>
   internal void Look(DateTimeOffset now)
@@ -70,12 +80,17 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
     ReportSilence(now);
     ReportLocking();
     _locked.Clear();
+    _children.Clear();
     foreach (var assignment in _settings.Assignments)
     {
       var decision = _decisions.Decide(assignment, _report, now);
-      if (sessions is not null && assignment.Lock && !decision.IsAllowed)
+      if (sessions is not null && assignment.Lock)
       {
-        _locked[assignment.Account.Id] = assignment.Account.Name;
+        _children[assignment.Account.Id] = (assignment.Account.Name, decision.State with { Times = _settings.Timing.ToWarningTimes() });
+        if (!decision.IsAllowed)
+        {
+          _locked[assignment.Account.Id] = assignment.Account.Name;
+        }
       }
       if (_reported.GetValueOrDefault(assignment.Account.Id) != decision.Key)
       {

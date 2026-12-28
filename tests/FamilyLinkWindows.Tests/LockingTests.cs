@@ -1,40 +1,13 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using FamilyLink.Core;
+using FamilyLinkWindows.Messages;
 using static FamilyLinkWindows.Tests.Samples;
 
 namespace FamilyLinkWindows.Tests;
 
 public sealed class LockingTests : IDisposable
 {
-  /// <summary>Stands in for Windows. Nobody is ever really disconnected in a test.</summary>
-  private sealed class FakeSessions : IWindowsSessions
-  {
-    public Dictionary<int, string?> InUse { get; } = [];
-    public List<int> Disconnected { get; } = [];
-    public Win32Exception? ListFails { get; set; }
-    public Dictionary<int, Win32Exception> Fails { get; } = [];
-    public bool HasNoEffect { get; set; }
-
-    public IReadOnlyList<WindowsSession> List() => ListFails is null ? [new(0, false), .. InUse.Keys.Select(id => new WindowsSession(id, true))] : throw ListFails;
-
-    public string? FindAccount(int session) => InUse[session];
-
-    public void Disconnect(int session)
-    {
-      Disconnected.Add(session);
-      if (Fails.TryGetValue(session, out var e))
-      {
-        throw e;
-      }
-      if (!HasNoEffect)
-      {
-        InUse.Remove(session);
-      }
-    }
-  }
-
   private static readonly string Kid = AnasPhone.Account.Id;
   private static readonly string Ivo = IvosPhone.Account.Id;
   private const string Parent = "S-1-5-21-1-1-1-1000";
@@ -142,6 +115,105 @@ public sealed class LockingTests : IDisposable
     }
 
     Assert.Equal("kid is still not locked after 5 attempts.", Assert.Single(_log.Lines).Text);
+  }
+
+  /// <summary>Muting fails once the desktop is gone.</summary>
+  [Fact]
+  public void TheSound_IsMutedBeforeTheLock_AndOnlyOnce()
+  {
+    var programs = new FakePrograms { OnMute = () => Assert.Empty(_sessions.Disconnected) };
+    var locks = new SessionLock(_sessions, _log, programs);
+    for (var i = 0; i < 3; i++)
+    {
+      _sessions.InUse[1] = Kid;
+      _sessions.InUse[2] = Parent;
+      locks.Hold(OnlyKid, At(18, i));
+      programs.OnMute = () => { };
+    }
+    Assert.Equal([1], programs.Muted);
+    Assert.Equal([1, 1, 1], _sessions.Disconnected);
+
+    // The next lock mutes again.
+    locks.Hold(new Dictionary<string, string>(), At(19));
+    _sessions.InUse[1] = Kid;
+    locks.Hold(OnlyKid, At(20));
+    Assert.Equal([1, 1], programs.Muted);
+  }
+
+  /// <summary>Starting a program takes a moment, in which the desktop would be shown.</summary>
+  [Fact]
+  public void AnEarlySignIn_IsNotMuted_AlsoInANewSession()
+  {
+    var programs = new FakePrograms();
+    var locks = new SessionLock(_sessions, _log, programs);
+    locks.Hold(OnlyKid, At(18));
+
+    _sessions.InUse[5] = Kid;
+    locks.Hold(OnlyKid, At(18, 1));
+
+    Assert.Empty(programs.Muted);
+    Assert.Equal([5], _sessions.Disconnected);
+  }
+
+  /// <summary>Music plays on after Win+L. In a session that is not shown, muting would hit whoever uses the PC instead.</summary>
+  [Fact]
+  public void BehindTheLockScreen_TheSoundIsMutedToo_ButNotInTheBackground()
+  {
+    var programs = new FakePrograms();
+    var locks = new SessionLock(_sessions, _log, programs);
+    _sessions.Locked[1] = Kid;
+    _sessions.Background[2] = Kid;
+
+    locks.Hold(OnlyKid, At(18));
+    locks.Hold(OnlyKid, At(18, 1));
+
+    Assert.Equal([1], programs.Muted);
+    Assert.Empty(_sessions.Disconnected);
+  }
+
+  [Theory]
+  [InlineData(true)]
+  [InlineData(false)]
+  public void WhenMutingFails_ItLocksAnyway_AndReportsItOnce(bool throws)
+  {
+    var locks = new SessionLock(_sessions, _log, new FakePrograms { CanMute = false, Fails = throws ? new(5) : null });
+    for (var i = 0; i < 3; i++)
+    {
+      _sessions.InUse[1] = Kid;
+      locks.Hold(OnlyKid, At(18, i));
+      locks.Hold(new Dictionary<string, string>(), At(18, i).AddSeconds(30));
+    }
+
+    Assert.Equal(3, _sessions.Disconnected.Count);
+    Assert.StartsWith("The sound could not be muted for kid: ", Assert.Single(_log.Lines).Text, StringComparison.Ordinal);
+  }
+
+  /// <summary>The app is only for accounts that can be locked, and a lock comes first.</summary>
+  [Fact]
+  public void TheDecider_KeepsTheAppRunning_AndTellsItWhatApplies()
+  {
+    var programs = new FakePrograms();
+    using var apps = new ChildApps(_sessions, programs, _log);
+    var decider = new DeciderLoop(_data, _log, At(18), _lock, apps);
+    Locking.Save(_data.SettingsFile);
+    Report(At(18), Weekly);
+
+    Step(decider, At(18));
+    Step(decider, At(18, 1));
+    var app = Assert.Single(programs.Apps);
+    Assert.Equal(1, app.Session);
+    Assert.Equal([At(21, 30)], app.Sent.Select(s => s.LocksAt!.Value));
+
+    // A change of the settings reaches a running app.
+    (Locking with { Timing = new() { WarnMinutesBefore = [20], AskForParentEveryMinutes = 45 } }).Save(_data.SettingsFile);
+    Step(decider, At(18, 2));
+    Step(decider, At(18, 3));
+    Assert.Equal([WarningTimes.Default, new([20], 30, 45)], app.Sent.Select(s => s.Times));
+
+    programs.Fails = new(5);
+    app.HasEnded = true;
+    Report(At(22), Weekly);
+    Assert.Equal([1], Step(decider, At(22)));
   }
 
   [Fact]

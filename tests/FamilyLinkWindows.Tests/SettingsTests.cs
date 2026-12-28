@@ -39,7 +39,14 @@ public sealed class SettingsTests : IDisposable
         },
         "timing": {
           "decideEverySeconds": 5,
-          "checkSessionsEveryMilliseconds": 250
+          "checkSessionsEveryMilliseconds": 250,
+          "warnMinutesBefore": [
+            15,
+            5,
+            1
+          ],
+          "askForParentAfterMinutes": 30,
+          "askForParentEveryMinutes": 60
         },
         "assignments": [
           {
@@ -102,6 +109,12 @@ public sealed class SettingsTests : IDisposable
   [InlineData("""{ "timing": { "decideEverySeconds": 61 } }""")]
   [InlineData("""{ "timing": { "checkSessionsEveryMilliseconds": 99 } }""")]
   [InlineData("""{ "timing": { "checkSessionsEveryMilliseconds": 5001 } }""")]
+  [InlineData("""{ "timing": { "warnMinutesBefore": [15, 0] } }""")]
+  [InlineData("""{ "timing": { "warnMinutesBefore": [1441] } }""")]
+  [InlineData("""{ "timing": { "warnMinutesBefore": null } }""")]
+  [InlineData("""{ "timing": { "warnMinutesBefore": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] } }""")]
+  [InlineData("""{ "timing": { "askForParentAfterMinutes": -1 } }""")]
+  [InlineData("""{ "timing": { "askForParentEveryMinutes": 0 } }""")]
   [InlineData("""{ "assignments": [{ "child": { "id": "1", "name": "Ana" } }] }""")]
   public void AFileThatMakesNoSense_IsRefused(string text)
   {

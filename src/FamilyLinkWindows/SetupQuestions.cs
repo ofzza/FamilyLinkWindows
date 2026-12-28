@@ -8,7 +8,21 @@ namespace FamilyLinkWindows;
 internal sealed class SetupQuestions(ReaderAccount account, TextReader? input)
 {
   /// <summary>Arguments would be kept for the service, which knows none.</summary>
-  public static IReadOnlyList<string>? BeforeInstall(SetupContext setup) => RefuseArguments(setup, "--install") ? null : setup.Arguments;
+  /// <param name="setup">What is known before.</param>
+  /// <param name="hasDesktopRuntime">Whether the child's app can run on this PC.</param>
+  public static IReadOnlyList<string>? BeforeInstall(SetupContext setup, bool hasDesktopRuntime)
+  {
+    if (RefuseArguments(setup, "--install"))
+    {
+      return null;
+    }
+    if (!hasDesktopRuntime)
+    {
+      setup.Output.WriteLine(ChildAppSetup.DesktopRuntimeIsMissing);
+      return null;
+    }
+    return setup.Arguments;
+  }
 
   /// <returns>The arguments to go on with, or <see langword="null"/> when there is nothing to do.</returns>
   public IReadOnlyList<string>? BeforeUninstall(SetupContext setup)

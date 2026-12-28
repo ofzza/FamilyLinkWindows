@@ -51,9 +51,20 @@ public sealed class SetupQuestionsTests
   [Fact]
   public void UnknownArguments_AreRefused()
   {
-    Assert.Null(SetupQuestions.BeforeInstall(Context(arguments: "--setpu")));
+    Assert.Null(SetupQuestions.BeforeInstall(Context(arguments: "--setpu"), hasDesktopRuntime: true));
     Assert.Null(Ask(Context(arguments: "--purg"), "y"));
     Assert.Contains("'--purg' is not known", _output.ToString(), StringComparison.Ordinal);
-    Assert.NotNull(SetupQuestions.BeforeInstall(Context()));
+    Assert.NotNull(SetupQuestions.BeforeInstall(Context(), hasDesktopRuntime: true));
+  }
+
+  /// <summary>The child would get no warnings otherwise, and nobody would notice.</summary>
+  [Fact]
+  public void WithoutTheDesktopRuntime_NothingIsInstalled()
+  {
+    var output = new StringWriter();
+    var setup = new SetupContext { Arguments = [], InstalledBefore = [], InstalledNow = [], InstalledArguments = new Dictionary<string, IReadOnlyList<string>>(), Output = output };
+
+    Assert.Null(SetupQuestions.BeforeInstall(setup, hasDesktopRuntime: false));
+    Assert.Contains("https://dotnet.microsoft.com/download/dotnet/10.0", output.ToString(), StringComparison.Ordinal);
   }
 }

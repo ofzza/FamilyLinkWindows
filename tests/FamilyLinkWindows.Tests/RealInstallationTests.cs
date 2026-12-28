@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.Versioning;
 using FamilyLink.Core;
 using FamilyLink.Reader;
+using FamilyLinkWindows.Messages;
 using Microsoft.Win32;
 
 namespace FamilyLinkWindows.Tests;
@@ -14,6 +15,7 @@ namespace FamilyLinkWindows.Tests;
 public sealed class RealInstallationTests
 {
   private static readonly string Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "FamilyLinkWindows");
+  private static readonly string ChildApp = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "FamilyLinkWindows", ChildAppNames.Folder, ChildAppNames.FileName);
   private static readonly string LastRulesFile = Path.Combine(Data, "main", "last-rules.json");
   private readonly WindowsReaderUser _user = new();
 
@@ -84,9 +86,12 @@ public sealed class RealInstallationTests
       Assert.True(user.IsOurs);
       Assert.False(user.IsAdministrator);
       Assert.DoesNotContain(new WindowsAccounts().List(), a => a.Id == user.Id);
+      Assert.True(IsHidden());
       Assert.Equal(ReadProblem.SignedOut, (await WaitForRead(start)).General!.Problem);
       await WaitForEvent("Nobody has signed in");
       await WaitForEvent("The decider has started");
+      Assert.True(HasNotifications());
+      Assert.True(File.Exists(ChildApp));
       await Run("FamilyLinkWindows.decider is installed: running.", 0, "--status");
 
       // Nobody has this account, so nobody is locked, but the decider has to look at every session.
@@ -101,6 +106,8 @@ public sealed class RealInstallationTests
       await Run("FamilyLinkWindows.reader", 0, "--start");
       await Run("Updated FamilyLinkWindows.decider", 0, "--install");
       Assert.Equal(user, _user.Find());
+      Assert.True(HasNotifications());
+      Assert.True(File.Exists(ChildApp));
       await WaitForEvent("Locking is on for test-account.");
       await WaitForEvent("test-account: locked by a parent");
       // A failure would show up at the first look at the sessions, right after that.
@@ -113,6 +120,8 @@ public sealed class RealInstallationTests
 
       await Run("The Google sign-in is deleted.", 0, "--uninstall");
       Assert.False(WindowsReaderService.IsInstalled);
+      Assert.False(HasNotifications());
+      Assert.False(File.Exists(ChildApp));
       await Run("FamilyLinkWindows.decider is not installed.", 0, "--status");
       Assert.False(Directory.Exists(Path.Combine(Data, "main")));
       Assert.True(File.Exists(Path.Combine(Data, "shared", "settings.json")));
@@ -136,6 +145,18 @@ public sealed class RealInstallationTests
     }
   }
 
+  private static bool HasNotifications()
+  {
+    using var key = Registry.LocalMachine.OpenSubKey(ChildAppSetup.NotificationKey);
+    return key is not null;
+  }
+
+  private static bool IsHidden()
+  {
+    using var key = Registry.LocalMachine.OpenSubKey(WindowsReaderUser.HiddenUsers);
+    return key?.GetValue(ReaderAccount.UserName) is 0;
+  }
+
   private static async Task<bool> HasTask() =>
     (await RunWindows("schtasks.exe", "/query", "/tn", WindowsReaderUser.TaskName)).StartsWith('0');
 
@@ -143,6 +164,8 @@ public sealed class RealInstallationTests
   {
     var isLeft = _user.Find() is not null;
     Assert.Equal(isLeft, await HasTask());
+    // As long as the user is there, it stays off the sign-in screen.
+    Assert.Equal(isLeft, IsHidden());
     Assert.True(!isLeft || WindowsAccounts.IsDisabled(ReaderAccount.UserName));
   }
 }

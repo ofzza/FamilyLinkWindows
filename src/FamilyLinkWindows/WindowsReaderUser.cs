@@ -18,7 +18,7 @@ internal sealed class WindowsReaderUser : IReaderUser
   /// </summary>
   internal const string Mark = "Runs the browser of FamilyLinkWindows";
   internal const string TaskName = "FamilyLinkWindows clean-up";
-  private const string HiddenUsers = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList";
+  internal const string HiddenUsers = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList";
   private const string Profiles = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList";
   internal const string EventSource = @"SYSTEM\CurrentControlSet\Services\EventLog\Application\FamilyLinkWindows";
 
@@ -28,8 +28,18 @@ internal sealed class WindowsReaderUser : IReaderUser
 
   public void Create(string password)
   {
+    // First, as a sign-in screen that is open somewhere, such as behind a remote session, shows a new user at once.
+    Hide();
     var user = new NewUser { Name = ReaderAccount.UserName, Password = password, Privilege = StandardUser, Comment = Mark, Flags = NormalUser };
-    Check(NetUserAdd(null, 1, ref user, out _), "create the user");
+    try
+    {
+      Check(NetUserAdd(null, 1, ref user, out _), "create the user");
+    }
+    catch (Win32Exception)
+    {
+      DoNotHide();
+      throw;
+    }
     var name = ReaderAccount.UserName;
     // The group has another name in every language of Windows.
     var group = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null).Translate(typeof(NTAccount)).Value.Split('\\')[^1];
@@ -38,12 +48,24 @@ internal sealed class WindowsReaderUser : IReaderUser
     {
       Check(error, "make it a standard user");
     }
+  }
+
+  /// <summary>Keeps the user off the sign-in screen.</summary>
+  private static void Hide()
+  {
     using var hidden = Registry.LocalMachine.CreateSubKey(HiddenUsers);
     hidden.SetValue(ReaderAccount.UserName, 0, RegistryValueKind.DWord);
   }
 
+  private static void DoNotHide()
+  {
+    using var hidden = Registry.LocalMachine.OpenSubKey(HiddenUsers, writable: true);
+    hidden?.DeleteValue(ReaderAccount.UserName, throwOnMissingValue: false);
+  }
+
   public void Enable(string password)
   {
+    Hide();
     SetPassword(password);
     SetFlags(NormalUser);
   }
@@ -113,11 +135,8 @@ internal sealed class WindowsReaderUser : IReaderUser
       }
     }
     RemoveRights(id);
-    using (var hidden = Registry.LocalMachine.OpenSubKey(HiddenUsers, writable: true))
-    {
-      hidden?.DeleteValue(ReaderAccount.UserName, throwOnMissingValue: false);
-    }
     Check(NetUserDel(null, ReaderAccount.UserName), "delete the user");
+    DoNotHide();
     return true;
   }
 
@@ -160,8 +179,8 @@ internal sealed class WindowsReaderUser : IReaderUser
       $user = Get-LocalUser | Where-Object SID -eq '{{id}}';
       if ($user -and -not $user.Enabled -and $user.Description -eq '{{Mark}}') {
         Get-CimInstance Win32_UserProfile | Where-Object SID -eq '{{id}}' | Remove-CimInstance;
-        Remove-ItemProperty 'HKLM:\{{HiddenUsers}}' -Name '{{ReaderAccount.UserName}}' -ErrorAction SilentlyContinue;
         Remove-LocalUser -SID '{{id}}';
+        Remove-ItemProperty 'HKLM:\{{HiddenUsers}}' -Name '{{ReaderAccount.UserName}}' -ErrorAction SilentlyContinue;
       };
       Unregister-ScheduledTask -TaskName '{{TaskName}}' -Confirm:$false
       """.ReplaceLineEndings(" ");

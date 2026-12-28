@@ -4,7 +4,7 @@ Applies a child's Google Family Link screen-time rules to a Windows PC. The PC f
 
 > **Unofficial and experimental.** Google offers no public Family Link API. This project uses the same private one as the Family Link website, which can change without notice, and using it may breach Google's terms of service. It is not affiliated with Google.
 
-**Status:** early development. It reads the rules from Family Link, keeps the last known ones while that does not work, and shows what the PC would do. Installed, it can also lock a Windows account, but without any warning yet, so it is not ready for a child.
+**Status:** early development. It reads the rules from Family Link, keeps the last known ones while that does not work, and shows what the PC would do. Installed, it can also lock a Windows account, and warns the child before. The daily limit does not lock yet.
 
 ---
 
@@ -30,18 +30,20 @@ FamilyLinkWindows.exe --install      # then use --setup in a terminal with admin
 FamilyLinkWindows.exe --uninstall    # removes it again, and asks about the settings
 ```
 
-It needs Windows with Microsoft Edge, and the .NET 10 runtime. [Its README](./src/FamilyLinkWindows/README.md) explains the settings and where they are kept.
+It needs Windows with Microsoft Edge, and the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). [Its README](./src/FamilyLinkWindows/README.md) explains the settings and where they are kept.
 
 # Development
 
 Requires the .NET 10 SDK, and [DotNetSelfManagedService](https://github.com/ofzza/DotNetSelfManagedService) checked out next to this repository, in a directory of that name.
 
-| Path                     |                                                               |
-| ------------------------ | ------------------------------------------------------------- |
-| `src/FamilyLink.Core/`   | Decides whether a device may be used now, and until when      |
-| `src/FamilyLink.Reader/` | Reads the rules from Family Link, through a signed-in browser |
-| `src/FamilyLinkWindows/` | The program: setup, settings, the reader and the decider      |
-| `tests/`                 | The tests of each project                                     |
+| Path                              |                                                                    |
+| --------------------------------- | ------------------------------------------------------------------ |
+| `src/FamilyLink.Core/`            | Decides whether a device may be used now, and until when           |
+| `src/FamilyLink.Reader/`          | Reads the rules from Family Link, through a signed-in browser      |
+| `src/FamilyLinkWindows/`          | The program: setup, settings, the reader and the decider           |
+| `src/FamilyLinkWindows.ChildApp/` | The child's app, which shows the time left and warns before a lock |
+| `src/FamilyLinkWindows.Messages/` | What the decider tells the child's app, and what that says         |
+| `tests/`                          | The tests of each project                                          |
 
 - `dotnet build FamilyLinkWindows.slnx` - builds every project.
 - `dotnet test --solution FamilyLinkWindows.slnx` - runs every test project.

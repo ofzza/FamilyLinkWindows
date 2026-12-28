@@ -2,15 +2,15 @@
 
 ## Next session: start here
 
-Implementation stage. We plan, implement and test one part at a time. Parts 1 and 2, the spikes on the hidden browser and on locking, are done. So is part 3, the reusable service, in its own repository, `../DotNetSelfManagedService`. The library is finished, except for publishing it, which waits until this application is almost done. Step 4.1 (reading and dry run by hand) is done. Step 4.2 (saved rules and the grace period) is done. Step 4.3 (the reader as a service) is done. Its installation test passes on GitHub. Step 4.4 (the decider) is done. Its installation test passes on GitHub. Step 4.5 (the other accounts for the browser) waits, but has to be done before part 6. Step 5.1 (locking) is done. Its installation test passes on GitHub. The questions about step 5.2 (the child's app) are answered. The spike for it worked, and the plan is written. It is approved. Next step: build it.
+Implementation stage. We plan, implement and test one part at a time. Parts 1 and 2, the spikes on the hidden browser and on locking, are done. So is part 3, the reusable service, in its own repository, `../DotNetSelfManagedService`. The library is finished, except for publishing it, which waits until this application is almost done. Step 4.1 (reading and dry run by hand) is done. Step 4.2 (saved rules and the grace period) is done. Step 4.3 (the reader as a service) is done. Its installation test passes on GitHub. Step 4.4 (the decider) is done. Its installation test passes on GitHub. Step 4.5 (the other accounts for the browser) waits, but has to be done before part 6. Step 5.1 (locking) is done. Its installation test passes on GitHub. Step 5.2 (the child's app) is done, and so is part 5. Next step: step 4.5, or first something else that the parent chooses. Part 6 (the parent's app) comes after step 4.5.
 
 ## Open questions
 
-See the open points of part 5 in the plan.
+See the open points of part 4 in the plan.
 
 ## Waiting on me
 
-Nothing.
+Choosing what comes next.
 
 ## Running
 
@@ -49,3 +49,4 @@ Nothing. The sign-in test on the parent's PC has ended, and the parent says that
 - 2026-12-28: step 5.1 done, and tried in the virtual machine with a real account: "Approve and commit".
 - 2026-12-28: must-have 9 revised, so that only a foreseeable lock is announced: "Approve". WPF chosen for the child's app: "WPF with Fluent theme". Go-ahead for a spike: "Build it". It worked.
 - 2026-12-28: plan for step 5.2 approved: "Approve and commit".
+- 2026-12-28: step 5.2 done, and tried in the virtual machine with a real account, which completes part 5: "Approve and commit".

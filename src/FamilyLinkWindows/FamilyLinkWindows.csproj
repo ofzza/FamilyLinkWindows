@@ -18,8 +18,25 @@
   <ItemGroup>
     <ProjectReference Include="..\FamilyLink.Core\FamilyLink.Core.csproj" />
     <ProjectReference Include="..\FamilyLink.Reader\FamilyLink.Reader.csproj" />
+    <ProjectReference Include="..\FamilyLinkWindows.Messages\FamilyLinkWindows.Messages.csproj" />
     <!-- A repository of its own, which has to be next to this one until it is published as a package -->
     <ProjectReference Include="..\..\..\DotNetSelfManagedService\src\Ofzza.SelfManagedService\Ofzza.SelfManagedService.csproj" />
   </ItemGroup>
+
+  <!-- The child's app is a program of its own, with its own list of libraries, so it goes into its own folder. A normal
+       reference is not possible, as it needs Windows and this project does not. Its files are only known once it is built,
+       so they are added right before the files to copy are collected. From there, they also get to the tests. -->
+  <Target Name="AddChildApp" BeforeTargets="AssignTargetPaths">
+    <MSBuild Projects="..\FamilyLinkWindows.ChildApp\FamilyLinkWindows.ChildApp.csproj" Properties="Configuration=$(Configuration)" RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained;PublishDir;OutputPath;NoBuild">
+      <Output TaskParameter="TargetOutputs" ItemName="ChildAppOutput" />
+    </MSBuild>
+    <PropertyGroup>
+      <ChildAppDirectory>@(ChildAppOutput->'%(RootDir)%(Directory)')</ChildAppDirectory>
+    </PropertyGroup>
+    <ItemGroup>
+      <ChildAppFile Include="$(ChildAppDirectory)**" />
+      <None Include="@(ChildAppFile)" Link="child-app\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 
 </Project>

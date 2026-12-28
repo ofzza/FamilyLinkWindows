@@ -1,0 +1,268 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using FamilyLink.Core;
+using FamilyLinkWindows.Messages;
+using static FamilyLinkWindows.Tests.Samples;
+
+namespace FamilyLinkWindows.Tests;
+
+public sealed class ChildAppsTests
+{
+  private static readonly string Kid = AnasPhone.Account.Id;
+  private static readonly ChildState Free = new(true, null, null, null, null);
+
+  private readonly FakeSessions _sessions = new();
+  private readonly FakePrograms _programs = new();
+  private readonly FakeLog _log = new();
+  private readonly ChildApps _apps;
+  private ChildState _state = Free;
+
+  public ChildAppsTests() => _apps = new(_sessions, _programs, _log);
+
+  private void Keep(DateTimeOffset now) => _apps.Keep(new Dictionary<string, (string, ChildState)>(StringComparer.OrdinalIgnoreCase) { [Kid] = ("kid", _state) }, now);
+
+  [Fact]
+  public void OnlyTheAccountsThatCanBeLocked_GetTheApp_OnceTheyUseThePC()
+  {
+    _sessions.InUse[1] = IvosPhone.Account.Id;
+    Keep(At(18));
+    Assert.Empty(_programs.Apps);
+
+    _sessions.InUse[2] = Kid.ToLowerInvariant();
+    Keep(At(18, 1));
+    Keep(At(18, 2));
+
+    Assert.Equal(2, Assert.Single(_programs.Apps).Session);
+  }
+
+  [Fact]
+  public void OnlyChanges_AreSent()
+  {
+    _sessions.InUse[1] = Kid;
+    Keep(At(18));
+    Keep(At(18, 1));
+    _state = Free with { LocksAt = At(21), Reason = LockReason.Bedtime };
+    Keep(At(18, 2));
+
+    Assert.Equal([Free, _state], _programs.Apps[0].Sent);
+  }
+
+  /// <summary>Also in a session that is locked, as the child comes back to it.</summary>
+  [Fact]
+  public void AnAppThatWasEnded_ComesBack_AndIsToldEverythingAgain()
+  {
+    _sessions.InUse[1] = Kid;
+    Keep(At(18));
+    _programs.Apps[0].HasEnded = true;
+
+    Keep(At(19));
+    Assert.Single(_programs.Apps);
+    Keep(At(19).AddSeconds(2));
+
+    Assert.Equal(2, _programs.Apps.Count);
+    Assert.Equal([Free], _programs.Apps[1].Sent);
+    Assert.True(_programs.Apps[0].IsDisposed);
+    Assert.Empty(_log.Lines);
+  }
+
+  [Fact]
+  public void AnAppThatKeepsEnding_IsStartedLessOften_AndReportedOnce()
+  {
+    _sessions.InUse[1] = Kid;
+    for (var now = At(18); now < At(18, 10); now = now.AddSeconds(1))
+    {
+      Keep(now);
+      _programs.Apps[^1].HasEnded = true;
+    }
+
+    // Five times in the first seconds, and then about once a minute.
+    Assert.InRange(_programs.Apps.Count, 13, 16);
+    Assert.Equal("The child's app of kid keeps ending, so there may be no warnings.", Assert.Single(_log.Lines).Text);
+  }
+
+  [Fact]
+  public void AnAppThatCannotBeStarted_IsTriedAgain_AndReportedOnce()
+  {
+    _sessions.InUse[1] = Kid;
+    _programs.Fails = new(5);
+    for (var i = 0; i < 10; i++)
+    {
+      Keep(At(18).AddSeconds(i));
+    }
+    Assert.Equal(5, _programs.Starts);
+    Assert.Contains("cannot be started", Assert.Single(_log.Lines).Text, StringComparison.Ordinal);
+
+    _programs.Fails = null;
+    Keep(At(18, 1));
+    Assert.Single(_programs.Apps);
+  }
+
+  [Fact]
+  public void TheAppEnds_WhenLockingIsSwitchedOff_WhenTheChildSignsOut_AndWithTheDecider()
+  {
+    _sessions.InUse[1] = Kid;
+    Keep(At(18));
+    _apps.Keep(new Dictionary<string, (string, ChildState)>(), At(18, 1));
+    Assert.True(_programs.Apps[0].IsDisposed);
+
+    Keep(At(18, 2));
+    _sessions.InUse.Clear();
+    Keep(At(18, 3));
+    Assert.True(_programs.Apps[1].IsDisposed);
+
+    _sessions.InUse[1] = Kid;
+    Keep(At(18, 4));
+    _apps.Dispose();
+    Assert.True(_programs.Apps[2].IsDisposed);
+  }
+
+  /// <summary>The child locks the screen for a moment, and comes back.</summary>
+  [Fact]
+  public void InALockedSession_TheAppStays()
+  {
+    _sessions.InUse[1] = Kid;
+    Keep(At(18));
+    _sessions.InUse.Clear();
+    _sessions.Locked[1] = Kid;
+    Keep(At(18, 1));
+
+    Assert.False(_programs.Apps[0].IsDisposed);
+  }
+
+  [Fact]
+  public void WhatApplies_IsTranslatedForTheChild()
+  {
+    var settings = new Settings { TimeZone = Zagreb.Id, Assignments = [AnasPhone], GracePeriod = new() { NeedsParentHours = 2 } };
+    ChildState Decide(KnownRules known, DateTimeOffset now) => new Decisions(settings, Zagreb, now, canLock: true).Decide(AnasPhone, known, null, now).State;
+
+    Assert.Equal(new(true, At(21, 30), LockReason.Bedtime, null, null), Decide(new(Weekly, At(18)), At(18)));
+    Assert.Equal(new(false, null, LockReason.Bedtime, null, null), Decide(new(Weekly, At(22)), At(22)));
+    Assert.Equal(new(false, null, LockReason.Parent, null, null), Decide(new(new() { Action = new ParentAction.Lock() }, At(18)), At(18)));
+    Assert.Equal(new(true, At(20), LockReason.RulesTooOld, At(18), At(20)), Decide(new KnownRules(Weekly, At(18)).Failed(At(18), needsParent: true), At(19)));
+    // The end of bonus time only matters when something follows, and here bedtime does.
+    var bonus = new ParentAction.Bonus(At(21), TimeSpan.FromHours(2));
+    Assert.Equal(At(23), Decide(new(Weekly with { Action = bonus }, At(21, 45)), At(21, 45)).LocksAt);
+    Assert.Equal(Free, new Decisions(settings, Zagreb, At(18), canLock: true).Decide(AnasPhone, null, null, At(18)).State);
+    // Whatever the decider runs in, the child sees the hours of the rules.
+    Assert.Equal(TimeSpan.FromHours(1), Decide(new(Weekly, At(18)), At(18).ToUniversalTime()).LocksAt!.Value.Offset);
+  }
+
+  [Theory]
+  [InlineData("10.0.1", true)]
+  [InlineData("9.0.1", false)]
+  [InlineData(null, false)]
+  public void TheDesktopRuntime_IsFoundNextToTheOtherOne(string? version, bool expected)
+  {
+    var shared = Directory.CreateTempSubdirectory("FamilyLinkWindowsTests-").FullName;
+    try
+    {
+      var runtime = Directory.CreateDirectory(Path.Combine(shared, "Microsoft.NETCore.App", "10.0.1")).FullName;
+      if (version is not null)
+      {
+        Directory.CreateDirectory(Path.Combine(shared, "Microsoft.WindowsDesktop.App", version));
+      }
+
+      Assert.Equal(expected, ChildAppSetup.HasDesktopRuntime(runtime + Path.DirectorySeparatorChar));
+    }
+    finally
+    {
+      Directory.Delete(shared, recursive: true);
+    }
+  }
+
+  /// <summary>The real connection. This user stands in for both the decider and the child.</summary>
+  [Fact]
+  [SupportedOSPlatform("windows")]
+  public async Task TheLatestState_ArrivesThroughThePipe_AndDisposingEndsIt()
+  {
+    Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
+    using var me = WindowsIdentity.GetCurrent();
+    using var pipe = new ChildPipe(me.User!.Value);
+    // Nobody reads yet, so only the last one is worth sending.
+    pipe.Send(Free);
+    pipe.Send(Free with { LocksAt = At(21) });
+
+    await using var client = new NamedPipeClientStream(".", pipe.Name, PipeDirection.In, PipeOptions.Asynchronous);
+    await client.ConnectAsync(5000, TestContext.Current.CancellationToken);
+    using var reader = new StreamReader(client);
+    var first = ChildState.Parse((await reader.ReadLineAsync(TestContext.Current.CancellationToken))!);
+    pipe.Send(Free with { LocksAt = At(22) });
+    var second = ChildState.Parse((await reader.ReadLineAsync(TestContext.Current.CancellationToken))!);
+    pipe.Dispose();
+
+    Assert.Equal((At(21), At(22)), (first.LocksAt, second.LocksAt));
+    Assert.Null(await reader.ReadLineAsync(TestContext.Current.CancellationToken));
+  }
+
+  /// <summary>Everybody else on the PC is kept out, and the child cannot write.</summary>
+  [Fact]
+  [SupportedOSPlatform("windows")]
+  public void ThePipe_IsOnlyForTheDeciderAndTheChild_WhoCanOnlyRead()
+  {
+    Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
+    using var me = WindowsIdentity.GetCurrent();
+
+    var rules = ChildPipe.Protect(Kid).GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<PipeAccessRule>()
+      .Where(r => r.AccessControlType == AccessControlType.Allow).ToDictionary(r => r.IdentityReference.Value, r => r.PipeAccessRights);
+
+    Assert.Equal(new[] { Kid, me.User!.Value }.Order(StringComparer.Ordinal), rules.Keys.Order(StringComparer.Ordinal));
+    Assert.Equal(PipeAccessRights.Read | PipeAccessRights.Synchronize, rules[Kid]);
+  }
+
+  /// <summary>Creates the window, the icon and a notification of the real app, and shows none of them.</summary>
+  [Fact]
+  public async Task TheRealApp_CanCreateEverything()
+  {
+    Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
+
+    using var app = Process.Start(Path.Combine(AppContext.BaseDirectory, ChildAppNames.Folder, ChildAppNames.FileName), "--check");
+    await app.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+
+    Assert.Equal(0, app.ExitCode);
+  }
+}
+
+/// <summary>Stands in for the programs in the session of a child.</summary>
+internal sealed class FakePrograms : IChildPrograms
+{
+  internal sealed class App(int session) : IChildApp
+  {
+    public int Session => session;
+    public List<ChildState> Sent { get; } = [];
+    public bool HasEnded { get; set; }
+    public bool IsDisposed { get; private set; }
+    public void Send(ChildState state) => Sent.Add(state);
+    public void Dispose() => IsDisposed = true;
+  }
+
+  public List<App> Apps { get; } = [];
+  public int Starts { get; private set; }
+  public Win32Exception? Fails { get; set; }
+
+  /// <summary>Which sessions were muted, and whether that works.</summary>
+  public List<int> Muted { get; } = [];
+  public bool CanMute { get; set; } = true;
+  public Action OnMute { get; set; } = () => { };
+
+  public IChildApp Start(int session, string account)
+  {
+    Starts++;
+    if (Fails is not null)
+    {
+      throw Fails;
+    }
+    Apps.Add(new(session));
+    return Apps[^1];
+  }
+
+  public bool Mute(int session, string account, TimeSpan longest)
+  {
+    Muted.Add(session);
+    OnMute();
+    return Fails is null ? CanMute : throw Fails;
+  }
+}

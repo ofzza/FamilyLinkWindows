@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Without a terminal window -->
+    <OutputType>WinExe</OutputType>
+    <!-- The version of Windows in it gives access to its notifications. Everything that can work without Windows belongs
+         into FamilyLinkWindows.Messages, which is tested on every system. -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <!-- Otherwise the solution could not be built on Ubuntu -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWPF>true</UseWPF>
+    <!-- Only for the icon in the tray, which WPF does not have -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Choosing the theme in code is still marked as experimental -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- They share names with WPF -->
+    <Using Remove="System.Drawing" />
+    <Using Remove="System.Windows.Forms" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FamilyLinkWindows.Messages\FamilyLinkWindows.Messages.csproj" />
+  </ItemGroup>
+
+</Project>

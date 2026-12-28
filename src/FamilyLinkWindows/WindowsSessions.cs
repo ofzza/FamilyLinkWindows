@@ -31,7 +31,7 @@ internal sealed class WindowsSessions : IWindowsSessions
     {
       var size = Marshal.SizeOf<SessionInfo>();
       return [.. Enumerable.Range(0, count).Select(i => Marshal.PtrToStructure<SessionInfo>(buffer + (i * size)))
-        .Select(s => new WindowsSession(s.Id, s.State == Active && !IsLocked(s.Id)))];
+        .Select(s => new WindowsSession(s.Id, s.State == Active && !IsLocked(s.Id), s.State == Active))];
     }
     finally
     {

@@ -99,13 +99,18 @@ There is no `.editorconfig` in this repository. Follow the surrounding code.
 - **xUnit v3 needs the Microsoft.Testing.Platform runner**, which `global.json` selects. Without it, `dotnet test` fails on the .NET 10 SDK. With it, the solution is passed as `--solution <path>`, not as a bare argument.
 - **Family Link keeps listing schedules as on after they are switched off.** `appliedTimeLimits` shows a device's bedtime and school time even then. Only a change for today, or else the weekly switch, says whether one applies.
 - **Google's answers are not documented, and are lists without names.** `src/FamilyLink.Reader/README.md` describes what is known. Anything unknown has to be refused with its place, never skipped, and never shown. `ChangedAnswerTests` replaces every part of an answer to make sure of it.
-- **Use `net10.0`, not `net10.0-windows`,** so that the tests also run on Ubuntu. Code that needs Windows is marked with `SupportedOSPlatform`.
+- **Use `net10.0`, not `net10.0-windows`,** so that the tests also run on Ubuntu. Only the child's app is an exception. Code that needs Windows is marked with `SupportedOSPlatform`.
 - **`dotnet sln add` also adds the projects that a project refers to,** so it adds `DotNetSelfManagedService` to the solution. Remove it again.
 - **The version in `LastRules.cs` has to change with the form of the rules** in `FamilyLink.Core`. An old file would otherwise be read without what is new, and rules would be missing until the next read.
 - **The event log is readable by everybody on the PC,** a child included. The services never write ids, children, devices or anything from an answer there. Only the decider names Windows accounts.
+- **The user of the reader has to be hidden before it is created.** A sign-in screen that is already open shows a new user at once.
 - **`WindowsReaderUser.Mark` and the names of the user and of the services must not change.** A user is only ever changed or deleted when it has that description, so an installed one would be left behind.
 - **`--setup` of the installed program cannot open the Google sign-in,** as it belongs to the user of the reader. It only knows what the reader leaves in `last-rules.json` and `family.json`.
 - **The decider only reads.** It has full rights, and the user of the reader can change the directories it works with, so it must not write files or start programs there.
+- **No test may mute the PC,** so none may start the child's app with `--mute`. Tests use a stand-in for `IChildPrograms`.
+- **The child's app belongs to nobody but the child.** It runs with the child's rights, and the child can end or replace what it shows. Nothing may depend on it or trust it.
+- **The build of `FamilyLinkWindows` puts the child's app into `child-app/`,** with a target in its project file and not with a `ProjectReference`, as the app needs Windows. Everything that works without Windows belongs into `FamilyLinkWindows.Messages`.
+- **`ChildAppNames.NotificationId` must not change,** as Windows keeps for it whether an account allows urgent notifications.
 - **No test may lock a session,** as that would disconnect whoever runs it. Tests use a stand-in for `IWindowsSessions`, and only list the real sessions.
 - **`--setup` has to work without Family Link and without the reader,** as that is when a parent has to allow more time.
 - **App usage arrives late.** Settings and locks show up within seconds, but per-app usage has been seen to lag by about 40 minutes.

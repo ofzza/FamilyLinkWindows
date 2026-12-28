@@ -1,5 +1,6 @@
 using System.Globalization;
 using FamilyLink.Core;
+using FamilyLinkWindows.Messages;
 
 namespace FamilyLinkWindows;
 
@@ -26,7 +27,39 @@ internal sealed class DecisionText(ScreenTimePolicy policy, GracePeriods periods
     return text;
   }
 
-  public bool IsAllowed(KnownRules known, DateTimeOffset now) => policy.Evaluate(WithoutLimit(known), periods, NotCounted, now).Allowed;
+  /// <summary>The same decision for the child's app, which has words of its own.</summary>
+  public ChildState ToState(KnownRules known, DateTimeOffset now)
+  {
+    var withoutLimit = WithoutLimit(known);
+    var decision = policy.Evaluate(withoutLimit, periods, NotCounted, now);
+    var next = decision.Allowed ? FindNextLock(withoutLimit, decision) : null;
+    DateTimeOffset? Local(DateTimeOffset? moment) => moment is { } m ? TimeZoneInfo.ConvertTime(m, timeZone) : null;
+    return new(decision.Allowed, Local(next?.At), decision.Allowed ? ToReason(next?.Decision) : ToReason(decision), Local(known.FailingSince), Local(known.GraceEnds(periods)));
+  }
+
+  private static LockReason? ToReason(AccessDecision? decision) => decision?.Reason switch
+  {
+    null => null,
+    AccessReason.LockedByParent => LockReason.Parent,
+    AccessReason.Bedtime => LockReason.Bedtime,
+    AccessReason.SchoolTime => LockReason.SchoolTime,
+    AccessReason.RulesTooOld => LockReason.RulesTooOld,
+    _ => throw new InvalidOperationException($"{decision.Reason} is not a reason to lock here."),
+  };
+
+  /// <summary>The end of bonus time, for example, only matters when a restriction follows.</summary>
+  private (DateTimeOffset At, AccessDecision Decision)? FindNextLock(KnownRules known, AccessDecision decision)
+  {
+    for (var step = 0; step < MostSteps && decision is { Allowed: true, Until: { } until }; step++)
+    {
+      decision = policy.Evaluate(known, periods, NotCounted, until);
+      if (!decision.Allowed)
+      {
+        return (until, decision);
+      }
+    }
+    return null;
+  }
 
   private static KnownRules WithoutLimit(KnownRules known) => known with
   {
@@ -52,16 +85,9 @@ internal sealed class DecisionText(ScreenTimePolicy policy, GracePeriods periods
   private string Allowed(KnownRules known, AccessDecision decision, DateTimeOffset now)
   {
     var text = decision.Reason == AccessReason.BonusTime ? "allowed, with bonus time" : "allowed";
-    // The end of bonus time only matters when a restriction follows.
-    for (var step = 0; step < MostSteps && decision is { Allowed: true, Until: { } until }; step++)
-    {
-      decision = policy.Evaluate(known, periods, NotCounted, until);
-      if (!decision.Allowed)
-      {
-        return $"{text} until {Clock(until, now)}, then {Reason(decision, now)}";
-      }
-    }
-    return $"{text}, and nothing is planned";
+    return FindNextLock(known, decision) is var (at, next)
+      ? $"{text} until {Clock(at, now)}, then {Reason(next, now)}"
+      : $"{text}, and nothing is planned";
   }
 
   private string Reason(AccessDecision decision, DateTimeOffset now) => decision.Reason switch

@@ -1,5 +1,6 @@
 using FamilyLink.Core;
 using FamilyLink.Reader;
+using FamilyLinkWindows.Messages;
 
 namespace FamilyLinkWindows;
 
@@ -240,6 +241,14 @@ internal sealed class Setup(
     return await SaveAsync(settings with { Assignments = [.. settings.Assignments.Select(a => a == old ? changed : a)] }, changed, cancellationToken);
   }
 
+  private static string DescribeWarnings(string name, IReadOnlyList<int> times)
+  {
+    var minutes = times.Distinct().OrderDescending().ToList();
+    var list = minutes.Count > 1 ? $"{string.Join(", ", minutes.SkipLast(1))} and {minutes[^1]}" : $"{minutes.FirstOrDefault()}";
+    return minutes.Count == 0 ? $"{name} is not warned before, as the settings say."
+      : $"{name} is warned {list} {(minutes is [1] ? "minute" : "minutes")} before, except when a lock comes without notice, such as yours.";
+  }
+
   private Settings SwitchLocking(Settings settings, Assignment assignment)
   {
     var name = assignment.Account.Name;
@@ -252,7 +261,8 @@ internal sealed class Setup(
         return settings;
       }
       output.WriteLine($"With locking, {name} only gets to the sign-in screen when the rules do not allow using the PC. Programs stay open.");
-      output.WriteLine("There is no warning before that yet. Without locking, the event log only says what would happen.");
+      output.WriteLine(DescribeWarnings(name, settings.Timing.WarnMinutesBefore));
+      output.WriteLine("Without locking, the event log only says what would happen.");
       if (!installed!.IsAllowed(settings, assignment))
       {
         output.WriteLine($"This would lock {name} right now.");
@@ -264,6 +274,11 @@ internal sealed class Setup(
     }
     var changed = settings with { Assignments = [.. settings.Assignments.Select(a => a == assignment ? a with { Lock = !a.Lock } : a)] };
     installed!.SaveForDecider(changed);
+    if (!assignment.Lock)
+    {
+      output.WriteLine($"Now sign in as {name} once. When Windows asks whether \"{Texts.AppName}\" may send urgent notifications, allow it,");
+      output.WriteLine("as the warnings do not show up during a full-screen game otherwise.");
+    }
     return changed;
   }
 
