@@ -1,6 +1,6 @@
 # Specification
 
-**Status:** approved on 2026-12-25. Must-have 3 revised and approved on 2026-12-26. Must-have 17 revised and approved on 2026-12-27. Must-have 17 revised again and approved on 2026-12-27. Must-have 21 revised and approved on 2026-12-27. Must-haves 9 and 22 revised and approved on 2026-12-28.
+**Status:** approved on 2026-12-25. Must-have 3 revised and approved on 2026-12-26. Must-have 17 revised and approved on 2026-12-27. Must-have 17 revised again and approved on 2026-12-27. Must-have 21 revised and approved on 2026-12-27. Must-haves 9 and 22 revised and approved on 2026-12-28. Must-have 3 revised again and approved on 2026-12-28.
 
 ## Idea
 
@@ -10,7 +10,7 @@ A Windows application that applies a child's Google Family Link screen-time rule
 
 1. **No server.** Everything runs on the child's PC.
 2. **Reads Family Link through a signed-in browser.** A dedicated browser profile holds the parent's Google session. Requests run inside the Family Link page. The script there reads one Google cookie to sign each request, and no cookie or token ever leaves the page, or is stored or logged by the application.
-3. **The session is kept away from the child.** The profile belongs to a Windows account that the child's account cannot read. By default, setup creates a limited account for it. The parent can choose an existing account instead, or their own, with a warning when it is an administrator. The child's account is refused.
+3. **The session is kept away from the child.** The profile belongs to a limited Windows account that setup creates for it, and that the child's account cannot read.
 4. **Configurable source.** The parent's Google account, the child, and the device to follow can each be chosen and changed later.
 5. **Configurable enforcement.** Downtime (bedtime), school time, the daily limit and the parent's locks can each be switched on or off on the PC. School time is off by default.
 6. **Follows today's changes.** Changes for today only, unlocks and bonus time count, not only the weekly schedule.
@@ -40,14 +40,16 @@ Built for one family's own PCs first, with simple setup from the command line an
 ## Later
 
 - **Shared app time.** One pool for an app such as YouTube across the PC and the child's other devices, by lowering the app's limit in Family Link as PC time is used. Optional, and the first feature to change anything in Family Link.
+- **One pool of screen time** for the PC and the child's other devices, instead of the same limit for each. To be discussed once shared app time exists.
 - **App limits on the PC**, starting with YouTube in the browser and as an installed web app. A prerequisite for shared app time.
 - **A report of app use on the PC**, kept by this application.
+- **Choosing another account for the browser**, such as an existing one or the parent's own. See the known open issues in `PLAN.md`.
 - **Changing the rules on the PC.** The parent's app could edit the rules read from Google. This needs its own discussion first, as the two versions then have to be reconciled.
 
 ## Will not do
 
 - Report PC usage to Google, or pose as a Chromebook or another Google client.
-- Protect against someone with administrator rights on the PC.
+- Protect against someone with administrator rights on the PC, or against a child who writes programs or starts another system to get around the limits.
 
 ## Pitfalls
 

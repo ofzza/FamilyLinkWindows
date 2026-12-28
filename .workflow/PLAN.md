@@ -15,10 +15,10 @@ Each part tests an assumption or gives something usable, and the riskiest assump
 | 1   | [Spike: hidden browser in a service](#part-1-spike-hidden-browser-in-a-service)                                                                                 | The design works at all                                                      | Done    |
 | 2   | [Spike: lock from a service](#part-2-spike-lock-from-a-service): lock a chosen account's session, lock it again after a sign-in, start a program in its session | The PC can be controlled as specified                                        | Done    |
 | 3   | [`DotNetSelfManagedService`](#part-3-dotnetselfmanagedservice): service or command line, install, uninstall, start, stop, restart, status                       | A reusable base for the service                                              | Done    |
-| 4   | [Service in dry run](#part-4-service-in-dry-run): configurable account, child and device, read rules, saved for offline use, log of what it would do            | First real version, safe to leave running                                    | Current |
+| 4   | [Service in dry run](#part-4-service-in-dry-run): configurable account, child and device, read rules, saved for offline use, log of what it would do            | First real version, safe to leave running                                    | Done    |
 | 5   | [Locking](#part-5-locking) for the parent's locks, downtime and school time, with warnings, the grace period and the child's app                                | First usable version                                                         | Done    |
 | 6   | Parent's app: state, settings, Google sign-in, extending the grace period                                                                                       | Settings without editing files                                               | Outline |
-| 7   | Time on the PC, daily limit and bonus time                                                                                                                      | The daily limit works                                                        | Outline |
+| 7   | [Time on the PC and the daily limit](#part-7-time-on-the-pc-and-the-daily-limit)                                                                                | The daily limit works                                                        | Current |
 | 8   | Ask a parent, with a PIN                                                                                                                                        | A parent can grant time and extend the grace period from the child's session | Outline |
 
 Until part 6, settings are in a file, and the Google sign-in is started from the command line. Until part 8, only an administrator can extend the grace period, so locking stays off by default until then.
@@ -215,13 +215,13 @@ return await ServiceProgram.RunAsync(args, new()
 
 Split into five steps, each planned when the one before it is done:
 
-| Step | What                                                                                        | State   |
-| ---- | ------------------------------------------------------------------------------------------- | ------- |
-| 4.1  | [Reading and dry run by hand](#step-41-reading-and-dry-run-by-hand), with `--setup`         | Done    |
-| 4.2  | [Saved rules and the grace period](#step-42-saved-rules-and-the-grace-period)               | Done    |
-| 4.3  | [The reader as a service](#step-43-the-reader-as-a-service), with a Windows user of its own | Done    |
-| 4.4  | [The decider](#step-44-the-decider)                                                         | Done    |
-| 4.5  | The other accounts for the browser                                                          | Outline |
+| Step | What                                                                                        | State    |
+| ---- | ------------------------------------------------------------------------------------------- | -------- |
+| 4.1  | [Reading and dry run by hand](#step-41-reading-and-dry-run-by-hand), with `--setup`         | Done     |
+| 4.2  | [Saved rules and the grace period](#step-42-saved-rules-and-the-grace-period)               | Done     |
+| 4.3  | [The reader as a service](#step-43-the-reader-as-a-service), with a Windows user of its own | Done     |
+| 4.4  | [The decider](#step-44-the-decider)                                                         | Done     |
+| 4.5  | The other accounts for the browser                                                          | Deferred |
 
 ### Step 4.1: reading and dry run by hand
 
@@ -421,9 +421,7 @@ Split into five steps, each planned when the one before it is done:
 
 **Open points of part 4**
 
-- [ ] Step 4.5 waits until after part 5 (2026-12-28). It has to be done before part 6 at the latest: the parent's app will do the Google sign-in, which would otherwise be built for one kind of account and changed again. Part 5 only touches the decider and the child's session, not the account of the reader.
-- [ ] (For step 4.5, except for the new user of step 4.3.) The account that runs the browser, chosen when installing: a new limited user (the default), an existing account, or the parent's own (`self`). An account that does not exist, or a wrong password, makes the installation fail, and never leads to a new user silently. The account's name is shown before its password is asked for, in a window. Only a user that this application created is ever deleted.
-- [ ] Does the hidden browser work in a service that runs as an administrator? Only tested with a limited user. Needs a spike before `self` is offered (for step 4.5).
+- [x] Step 4.5, the other accounts for the browser: deferred on 2026-12-28, see [Known open issues](#known-open-issues), together with its two open points.
 - [x] Windows keeps the profile of a service's account in use until the PC is restarted, even after the service is removed. Deleting the user earlier leaves a folder behind that Windows no longer knows about. So `--uninstall` cannot remove the browser's user and its Google sign-in right away. How to finish that after a restart, and what to tell the parent? See step 4.3.
   - Answered on 2026-12-26, details follow with the plan: the Google sign-in is in the application's own folder, and is deleted right away. Windows removes the user by itself after the next restart. `--uninstall` says so, and can be run again to check that it is gone, or to finish it.
 - [x] Split into steps: 4.1 reading and dry run by hand, 4.2 saved rules and the grace period, 4.3 two services, 4.4 the other accounts. Any order is fine (2026-12-26).
@@ -431,7 +429,7 @@ Split into five steps, each planned when the one before it is done:
 - [x] The settings hold several Windows accounts from the start, each following its own child and device. Tested with one child for now (2026-12-26).
 
 - [x] The library has `--purge`, and protected directories for each service. The browser's sign-in and the settings belong there, and `--uninstall` follows must-have 17 (for step 4.3). See step 4.3.
-- [ ] Does Google name a daily limit for today when the weekly ones are off? The device keeps an old one then, so it is ignored for now (for part 7).
+- [x] Does Google name a daily limit for today when the weekly ones are off? Moved to the open points of part 7.
 - [x] Pitfall taken from the specification: "The time zone moves the rules". Decided on 2026-12-27, and built in step 4.2: `--setup` shows the time zone of the PC, asks whether it is right, and saves it. Rejected: blocking standard users from changing it, as that changes a policy of the whole PC, and following Windows as it is.
 
 ## Part 5: Locking
@@ -554,6 +552,89 @@ Rejected: the child's app first, as the riskier piece would come last. Until ste
   - Only tried with the sound of a remote connection, as the virtual machine has no other. On the parent's PC, the state of the real outputs was read correctly, without changing it.
   - A WPF program also builds on Linux, so the checks on Ubuntu can stay.
 
+## Part 7: Time on the PC and the daily limit
+
+**Status:** chosen on 2026-12-28, before part 6. Bonus time already works since part 5.
+
+Split into two steps, each planned when the one before it is done:
+
+| Step | What                                                                                          | State   |
+| ---- | --------------------------------------------------------------------------------------------- | ------- |
+| 7.1  | [The daily limit](#step-71-the-daily-limit): read it correctly, count the time, warn and lock | Current |
+| 7.2  | Pausing the count while nobody is at the PC, which the child's app reports                    | Outline |
+
+Until step 7.2, all time counts while the session is unlocked and in use.
+
+**Agreed** on 2026-12-28:
+
+- **Nobody at the PC:** the child's app reports to the decider when there was no input and nothing plays. Without a report, all time counts, so ending the app gains nothing. A child who writes a program to fake that is not a concern. Rejected: a second program with full rights in the child's session, and no pause at all.
+- **The count pauses** after 5 minutes without input, which can be changed in `settings.json`. Those minutes still count.
+- **Bonus time is extra**, and works like on the phone: it starts at once and runs by the clock, and the time that was left before is still there afterwards. 30 minutes left and 60 minutes of bonus make 90 minutes.
+- **The time on the PC is separate** from the time on the child's other devices, which each get the same limit. One pool for all is an idea for later, see the specification.
+- **Used time** survives a restart, and is kept where the child cannot change it.
+- **Unlocking** the followed device after the limit of the PC is used up also lifts it on the PC, for the rest of that day.
+- **Warnings** come at the same times as before the other locks, and the icon shows how much time is left today.
+- **Accounts with locking off** are counted too, and the event log says when the PC would lock. The child's app does not run there, so nothing pauses the count.
+
+**Open points of part 7**
+
+- [x] Does bonus time run by the clock from the moment it is given, as `FamilyLink.Core` assumes, or only after the normal time is gone, as the parent expected? It starts at once: on the device, a countdown of the bonus time replaced the 10 minutes that were left, and they were back when it had ended (spike, 2026-12-28). Whether it stops while the screen is off was not tried. Google only names when it was given and how long it is.
+- [x] Two Windows accounts that follow the same device: one shared limit, or one for each account? Each account gets its own, like each device in Family Link (2026-12-28). A parent can then use one device that nobody plays with, only to set the rules for several siblings. Rejected: a shared limit.
+- [ ] With one device for several siblings, a lock, an unlock and bonus time also reach all of them. And the pitfall that Google may drop an unused device matters more. Is there a sign of that before the rules can no longer be read?
+- [ ] `--setup` by hand, in a terminal with administrator rights, may read before the sign-in window is closed, as Edge starts itself again with normal rights then. Seen in the spike on 2026-12-28, where the hidden browser ended with code 21 (the profile is in use). Not checked in the program itself. The installed program opens the window as another user.
+- [x] Does Google name a daily limit for today when the weekly ones are off? Yes, and the reader misses it. See the spike below, and step 7.1.
+- [x] Spike: how Google sends daily limits. Results on 2026-12-28, with a real account whose weekly limits were off on every day:
+  - **A limit for today only** is a change of type 8 in `timeLimit[1][2]`, with `[on, minutes, key]` in `[11]`. Each further change adds another one, and the newest counts. Switching it off adds one with off, and the old minutes.
+  - **The device** names it too, twice among its first items, with today's weekday, on, and the time of the change. After switching it off, it is only in `[26]`, as off.
+  - **`FamilyLink.Reader` ignored all of that**, as it only looks at a limit of the device when there are weekly ones.
+  - **The day of a limit** began at 06:00 for this account, and not at midnight. The reader compares with the calendar day, so it would look at the wrong day between midnight and then.
+  - **The app of the parent offers bonus time only when little is left** on the followed device: not with 2 hours left, but with 10 minutes.
+- [x] The same spike, on the parent's PC: which signs tell that somebody watches something without touching the PC? Results on 2026-12-28, each over about 20 seconds:
+  - **Sound** and the **media controls of Windows** both noticed a video with sound, one while the PC was muted, and music in a minimised window. The media controls also noticed a video that was muted in the player. Neither noticed a paused video or a quiet PC, as it should be.
+  - **A video that was muted in full screen** was not noticed by any sign. Why is not known, as a muted one in a window was.
+  - **A program that keeps the screen on** and **full screen** are useless: the first was always reported, and the second never.
+  - They were read with `IAudioMeterInformation` and `GlobalSystemMediaTransportControlsSessionManager`, in the session of the user and with normal rights.
+  - A game was not tried. A controller does not count as input, so only its sound would keep the count going.
+
+### Step 7.1: the daily limit
+
+**Status:** approved on 2026-12-28.
+
+**Goal:** the PC locks when the time of the day is used up, and the child knows how much is left. Serves must-haves 5, 6, 7 and 9 of the specification, except for the pause in 7.
+
+**Decisions**
+
+- **Reading today's limit:** the newest change of type 8 for the followed device counts, when it was made since the day of the limit began. It can set a limit, also when the weekly ones are off, or switch it off. Without such a change, the weekly limit applies. A limit that only the device names, without such a change, is refused as not understood when it contradicts that, instead of being guessed.
+- **The day** begins at the hour that Google names, for the limit and for the used time.
+- **What counts:** the time in which the session of the account is unlocked and in use, measured by the decider every few seconds with a clock that nobody can set. Several sessions of one account count once. A gap, such as standby, does not count. Bonus time does not count.
+- **It also counts without a limit**, as a parent can set one in the middle of the day, and the time before counts then, as on the phone.
+- **Where it is kept:** in a file of the decider, `decider.json`, next to the files of the reader in `C:\ProgramData\FamilyLinkWindows\main`, which a child cannot open. It is saved every minute and at each lock, so that a power cut costs a minute at most. An update and a new sign-in keep it, and `--uninstall` always removes it, like everything there. Rejected: the registry, as everything that the program keeps belongs into one place (2026-12-28). The user of the reader could change the file too, but is trusted, see the specification. So the rule in `AGENTS.md` that the decider writes no files there is dropped.
+- **The first notification** in an account is noted in that file too, and no longer in the registry of the child: the decider tells the app when to show it. After that, the registry only holds what Windows itself looks up there: the name of the notifications, the source of the event log, and that the user of the reader is hidden.
+- **Locking:** as for bedtime, with the reason "the time for today is used up", until the day of the limit ends, or a parent raises today's limit, gives bonus time or unlocks the device.
+- **Warnings:** 15, 5 and 1 minutes before, as for the other locks, whichever comes first. The end moves whenever the session is not in use, so a small move does not start the warnings over, and only more time does.
+- **The child's app** gets how much time is left today. The icon and the window say that next to the time of the next lock.
+- **The event log** names the limit and the used time when the decision changes, and not every move of the end.
+- **`--setup`** shows for each account how much of today's limit is used.
+- **By hand**, nothing is counted, and the limit is only shown, as before.
+
+**Limits**
+
+- A device that nobody uses never runs out of time, so the app of the parent will probably not offer bonus time for it. Changing today's limit works for it, and does the same.
+- Until step 7.2, a PC that is left unlocked uses up the time.
+
+**Tests and documentation**
+
+- Without Windows: every kind of limit for today, with invented answers, before and after the day begins, and answers that are changed or cut off. Counting with sign-ins, a locked screen, two sessions, standby, a restart, bonus time, a limit that is set, raised or lowered during the day, and the change to summer time. When the warnings come when the end moves.
+- The file with the used time: missing, damaged, from another version, or not writable, which must not stop the locking.
+- On GitHub: the used time survives an update, and is removed by `--uninstall`.
+- By hand in the virtual machine, with a prepared script: a limit for today, warnings, the lock, a higher limit, bonus time, a restart, and an early sign-in.
+- Updated: the READMEs, `AGENTS.md`, and the glossary with **Used time**: how long an account was in use since the day of the limit began.
+
+**Works when**, in the virtual machine, the PC locks when a limit for today is used up, a restart does not give any time back, and raising the limit in Family Link opens it again.
+
 ## Known open issues
 
-None.
+- **The other accounts for the browser** (step 4.5), deferred on 2026-12-28: "Let's skip and plan on dropping 4.5, but don't completely forget about it yet - I might want to come back to it". The user that the application creates works well, is hidden, and is cleaned up. An existing account would no longer keep the Google sign-in apart from what else that account does. Before it is dropped for good, ask the parent. When it is picked up:
+  - The account that runs the browser is chosen when installing: a new limited user (the default), an existing account, or the parent's own (`self`). An account that does not exist, or a wrong password, makes the installation fail, and never leads to a new user silently. The account's name is shown before its password is asked for, in a window. Only a user that this application created is ever deleted.
+  - Does the hidden browser work in a service that runs as an administrator? Only tested with a limited user. Needs a spike before `self` is offered.
+  - The parent's app (part 6) will do the Google sign-in for the created user only. Picking this up after part 6 means changing that sign-in again.

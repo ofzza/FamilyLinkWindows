@@ -2,15 +2,15 @@
 
 ## Next session: start here
 
-Implementation stage. We plan, implement and test one part at a time. Parts 1 and 2, the spikes on the hidden browser and on locking, are done. So is part 3, the reusable service, in its own repository, `../DotNetSelfManagedService`. The library is finished, except for publishing it, which waits until this application is almost done. Step 4.1 (reading and dry run by hand) is done. Step 4.2 (saved rules and the grace period) is done. Step 4.3 (the reader as a service) is done. Its installation test passes on GitHub. Step 4.4 (the decider) is done. Its installation test passes on GitHub. Step 4.5 (the other accounts for the browser) waits, but has to be done before part 6. Step 5.1 (locking) is done. Its installation test passes on GitHub. Step 5.2 (the child's app) is done, and so is part 5. Next step: step 4.5, or first something else that the parent chooses. Part 6 (the parent's app) comes after step 4.5.
+Implementation stage. We plan, implement and test one part at a time. Parts 1 and 2, the spikes on the hidden browser and on locking, are done. So is part 3, the reusable service, in its own repository, `../DotNetSelfManagedService`. The library is finished, except for publishing it, which waits until this application is almost done. Step 4.1 (reading and dry run by hand) is done. Step 4.2 (saved rules and the grace period) is done. Step 4.3 (the reader as a service) is done. Its installation test passes on GitHub. Step 4.4 (the decider) is done. Its installation test passes on GitHub. Step 4.5 (the other accounts for the browser) is deferred, see the known open issues in the plan. Step 5.1 (locking) is done. Its installation test passes on GitHub. Step 5.2 (the child's app) is done, and so is part 5. Its installation test passes on GitHub. Next is part 7 (time on the PC and the daily limit), before part 6. Its questions are answered, its spike is done, and the plan for step 7.1 is written. It is approved. Next step: build it.
 
 ## Open questions
 
-See the open points of part 4 in the plan.
+The open points of part 7 in the plan that are not ticked. None of them blocks step 7.1.
 
 ## Waiting on me
 
-Choosing what comes next.
+Nothing.
 
 ## Running
 
@@ -50,3 +50,7 @@ Nothing. The sign-in test on the parent's PC has ended, and the parent says that
 - 2026-12-28: must-have 9 revised, so that only a foreseeable lock is announced: "Approve". WPF chosen for the child's app: "WPF with Fluent theme". Go-ahead for a spike: "Build it". It worked.
 - 2026-12-28: plan for step 5.2 approved: "Approve and commit".
 - 2026-12-28: step 5.2 done, and tried in the virtual machine with a real account, which completes part 5: "Approve and commit".
+- 2026-12-28: step 4.5 deferred, and part 7 chosen before part 6: "Let's skip and plan on dropping 4.5, but don't completely forget about it yet".
+- 2026-12-28: must-have 3 revised, so that only a user made for it runs the browser: "Approved". Go-ahead for the spike of part 7: "Go ahead."
+- 2026-12-28: spike for part 7 done. It showed that a limit for today only is not read.
+- 2026-12-28: plan for step 7.1 approved: "Approve and commit", with the used time in a file and not in the registry.
