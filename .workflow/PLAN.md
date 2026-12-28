@@ -16,7 +16,7 @@ Each part tests an assumption or gives something usable, and the riskiest assump
 | 2   | [Spike: lock from a service](#part-2-spike-lock-from-a-service): lock a chosen account's session, lock it again after a sign-in, start a program in its session | The PC can be controlled as specified                                        | Done    |
 | 3   | [`DotNetSelfManagedService`](#part-3-dotnetselfmanagedservice): service or command line, install, uninstall, start, stop, restart, status                       | A reusable base for the service                                              | Done    |
 | 4   | [Service in dry run](#part-4-service-in-dry-run): configurable account, child and device, read rules, saved for offline use, log of what it would do            | First real version, safe to leave running                                    | Current |
-| 5   | Locking for the parent's locks, downtime and school time, with warnings, the grace period and the child's app                                                   | First usable version                                                         | Outline |
+| 5   | [Locking](#part-5-locking) for the parent's locks, downtime and school time, with warnings, the grace period and the child's app                                | First usable version                                                         | Outline |
 | 6   | Parent's app: state, settings, Google sign-in, extending the grace period                                                                                       | Settings without editing files                                               | Outline |
 | 7   | Time on the PC, daily limit and bonus time                                                                                                                      | The daily limit works                                                        | Outline |
 | 8   | Ask a parent, with a PIN                                                                                                                                        | A parent can grant time and extend the grace period from the child's session | Outline |
@@ -146,7 +146,7 @@ All five questions are answered with yes, on 2026-12-26 in the virtual machine.
 - [x] The package approved for part 1, `Microsoft.Extensions.Hosting.WindowsServices`, is needed here too. Approved.
 - [x] Pitfalls taken from the specification: "The child's app can be ended" (the service starts it again, and locks without it), "Starting an app in the child's session needs high privileges" (works from a service that runs as `LocalSystem`).
 - [x] Which way to lock: from outside, as nothing runs as the child that they could block. Rejected: from inside, although it is about 0.4 seconds faster, and trying both in turn.
-- [ ] For part 5: programs keep running while the session is locked. Does the sound of a video or game keep playing?
+- [x] For part 5: programs keep running while the session is locked. Does the sound of a video or game keep playing? Moved to the open points of part 5.
 - [x] Hyper-V's enhanced session is a remote connection, where disconnecting behaves differently from a real PC. The checklist has to use the basic session.
 
 ## Part 3: `DotNetSelfManagedService`
@@ -421,6 +421,7 @@ Split into five steps, each planned when the one before it is done:
 
 **Open points of part 4**
 
+- [ ] Step 4.5 waits until after part 5 (2026-12-28). It has to be done before part 6 at the latest: the parent's app will do the Google sign-in, which would otherwise be built for one kind of account and changed again. Part 5 only touches the decider and the child's session, not the account of the reader.
 - [ ] (For step 4.5, except for the new user of step 4.3.) The account that runs the browser, chosen when installing: a new limited user (the default), an existing account, or the parent's own (`self`). An account that does not exist, or a wrong password, makes the installation fail, and never leads to a new user silently. The account's name is shown before its password is asked for, in a window. Only a user that this application created is ever deleted.
 - [ ] Does the hidden browser work in a service that runs as an administrator? Only tested with a limited user. Needs a spike before `self` is offered (for step 4.5).
 - [x] Windows keeps the profile of a service's account in use until the PC is restarted, even after the service is removed. Deleting the user earlier leaves a folder behind that Windows no longer knows about. So `--uninstall` cannot remove the browser's user and its Google sign-in right away. How to finish that after a restart, and what to tell the parent? See step 4.3.
@@ -432,6 +433,64 @@ Split into five steps, each planned when the one before it is done:
 - [x] The library has `--purge`, and protected directories for each service. The browser's sign-in and the settings belong there, and `--uninstall` follows must-have 17 (for step 4.3). See step 4.3.
 - [ ] Does Google name a daily limit for today when the weekly ones are off? The device keeps an old one then, so it is ignored for now (for part 7).
 - [x] Pitfall taken from the specification: "The time zone moves the rules". Decided on 2026-12-27, and built in step 4.2: `--setup` shows the time zone of the PC, asks whether it is right, and saves it. Rejected: blocking standard users from changing it, as that changes a policy of the whole PC, and following Windows as it is.
+
+## Part 5: Locking
+
+Split into two steps, each planned when the one before it is done:
+
+| Step | What                                                                              | State   |
+| ---- | --------------------------------------------------------------------------------- | ------- |
+| 5.1  | [Locking](#step-51-locking) for each account, off by default, and more time       | Current |
+| 5.2  | The child's app: warnings, the reason for a lock, asking for a parent, and muting | Outline |
+
+Rejected: the child's app first, as the riskier piece would come last. Until step 5.2, locking works without a warning, so it is only for the virtual machine.
+
+### Step 5.1: locking
+
+**Status:** approved on 2026-12-28.
+
+**Goal:** the decider really locks the accounts for which a parent has switched that on. Serves must-haves 9, 10 and 21 of the specification, and 22 in part.
+
+**Agreed** on 2026-12-28:
+
+- **Locking is switched on for each Windows account**, in `--setup`, and is off by default. So neither a new installation nor an update starts to lock by itself. By hand, the program never locks. Rejected: one switch for the whole PC, as it could not be tried with one child first.
+- **An administrator can be locked**, with the warning that `--setup` already gives, but not the account that runs `--setup`. Two administrators who lock each other are not prevented, as Windows' safe mode is a way out. Rejected: never locking an administrator, as the program would do nothing for such a child.
+- **More time after the grace period:** `--setup` offers more time, as much as the parent chooses, as often as needed. Rejected: always 24 hours, or only whole hours, as a parent may want to give just 15 more minutes. Rejected: only switching locking off, as that is easily forgotten.
+
+**Decisions**
+
+- **How:** from outside, as found in part 2. The decider disconnects the session of the account, which shows the Windows sign-in screen. Programs stay open. Every session of the account counts, also a remote one.
+- **How fast:** the decision is still made every 5 seconds. While an account has to be locked, its sessions are checked 4 times a second, as in the spike, so that an early sign-in is locked again within about a second. Measured on the parent's PC, with 2 sessions: one check takes 0.4 ms, so 4 a second take at most 0.17 % of one of its 16 processors, and nothing while no account has to be locked.
+- **Nothing stays locked:** a lock only consists of disconnecting again and again. When the decider stops or is uninstalled, everybody can sign in.
+- **A failed attempt** is repeated every second, and reported once in the event log. Problems with one account do not stop the others.
+- **Both times can be changed** in `settings.json`, in a group `timing`: `decideEverySeconds` (5, from 1 to 60) and `checkSessionsEveryMilliseconds` (250, from 100 to 5000). `--setup` does not ask about them. The parent's app may offer them later, as advanced settings.
+- **Settings:** `lock` in each assignment, off by default, and `extendedUntil` in `gracePeriod`. An assignment that follows another child or device keeps its `lock`.
+- **`--setup`** asks about locking when an account is added, with "no" as the default, and has a menu entry to switch it on and off. It says when switching it on would lock the account right now. For the program by hand, it does not ask.
+- **More time** is only offered while a grace period runs or has ended. The parent enters minutes, hours or both, such as `15m`, `2h` or `1h 30m`, from 1 minute to 8760 hours, with 24 hours suggested. A number alone means minutes, and the new end is shown before it is saved. It counts from the current end, or from now when that has passed, so adding time again adds up. It applies to every account, and only delays the lock after the grace period: bedtime and a parent's lock still apply.
+- **The event log** says "locked" instead of "would lock" for an account that is really locked. Early sign-ins are not logged, as a child could fill the log with them.
+- **Where:** finding and disconnecting sessions goes into `src/FamilyLinkWindows`, taken over from the spike, behind an interface, so that everything else is tested without Windows.
+
+**Limits**
+
+- The child is not told why, until step 5.2.
+- For up to about a second after an early sign-in, the child sees the desktop.
+- The daily limit does not lock before part 7.
+
+**Changes to a PC:** none that stay. It is only tried in the virtual machine.
+
+**Tests and documentation**
+
+- Without Windows: who is locked and who is not, an early sign-in, several sessions, the end of a lock, a failed attempt, switching locking on and off while it runs, no lock by hand, more time before and after the end and several times, both timing settings and their limits, and the refusal for the account that runs `--setup`.
+- On Windows: the sessions are listed, without disconnecting any. No test may lock a developer's PC.
+- By hand in the virtual machine, with a prepared script, in the basic session: a lock in Family Link, early sign-ins, a restart during a lock, the unlock, the parent signing in meanwhile, the end of a grace period, more time, and uninstalling during a lock.
+- Updated: the READMEs, `AGENTS.md` and the glossary, with **Lock**: keeping a Windows account out of its session, by disconnecting it whenever it is in use.
+
+**Works when**, in the virtual machine, a lock in Family Link shows the sign-in screen at the next read, an early sign-in ends within about a second, and the account can be used again after the unlock.
+
+**Open points of part 5**
+
+- [x] Sound while locked (for step 5.2). In the virtual machine, a video plays on after Win+L. After `tsdiscon` it was silent, but that was a remote connection, which behaves differently. On the parent's PC, `tsdiscon` was refused. Decided on 2026-12-28: when locking, the decider starts the program in the child's session for a moment, which mutes every sound output of the PC. The lock does not wait for it. Nothing unmutes it, and it is not muted again when somebody uses the volume keys. Rejected: muting through the child's app, as the two would have to work together. Whether it works has to be tried in the virtual machine.
+- [ ] A lock by a parent: at once, or after a last warning (for step 5.2)?
 
 ## Known open issues
 

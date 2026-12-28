@@ -1,6 +1,6 @@
 # Specification
 
-**Status:** approved on 2026-12-25. Must-have 3 revised and approved on 2026-12-26. Must-have 17 revised and approved on 2026-12-27. Must-have 17 revised again and approved on 2026-12-27. Must-have 21 revised and approved on 2026-12-27.
+**Status:** approved on 2026-12-25. Must-have 3 revised and approved on 2026-12-26. Must-have 17 revised and approved on 2026-12-27. Must-have 17 revised again and approved on 2026-12-27. Must-have 21 revised and approved on 2026-12-27. Must-haves 9 and 22 revised and approved on 2026-12-28.
 
 ## Idea
 
@@ -16,7 +16,7 @@ A Windows application that applies a child's Google Family Link screen-time rule
 6. **Follows today's changes.** Changes for today only, unlocks and bonus time count, not only the weekly schedule.
 7. **Counts its own time.** The daily limit applies to time spent on the PC, as Family Link gives each device its own daily limit. Time counts while the child's session is unlocked and in use. It pauses after a few minutes without input, unless video or sound is playing.
 8. **Works offline** from the last known rules, for a limited time: see must-have 21.
-9. **Locks the Windows session when access ends**, and locks it again if the child signs back in before access returns. Programs stay open. The child is told why beforehand.
+9. **Locks the Windows session when access ends**, and locks it again if the child signs back in before access returns. Programs stay open. The PC's sound is muted when it locks. The child is told why beforehand.
 10. **Dry run.** The application can report what it would do without locking anything. A new installation starts this way.
 11. **Honest setup.** Setup asks the parent to confirm that an administrator account for the parent exists and that the child's account is a standard one, and to pick the child's Windows account. It warns, but does not stop, when the disk is not encrypted.
 12. **Tells the parent when it needs attention**, above all when the Google sign-in has expired, in the parent's app.
@@ -31,7 +31,7 @@ A Windows application that applies a child's Google Family Link screen-time rule
 21. **Old rules end in a lock.** When the rules can no longer be read, a grace period starts with the first failed read. The last known rules keep applying, and the child's app keeps asking the child to get a parent. When it ends, the PC locks until the rules can be read again or a parent extends it. Restarting the PC neither resets nor pauses it. The program only gets a moment after each start, 2 minutes by default, to read the rules before a grace period that has ended locks the PC. There are two settings, both 24 hours by default, and each can be longer or unlimited:
     - **offline:** Family Link cannot be reached;
     - **needs a parent:** the sign-in has expired, or Family Link answers but the rules cannot be read.
-22. **Extending the grace period.** A parent can extend it by 24 hours at a time, as often as needed, with the PIN in the child's app or from the parent's app.
+22. **Extending the grace period.** A parent can extend it by as much time as they choose, in minutes or hours, as often as needed, with the PIN in the child's app or from the parent's app.
 
 ## Size
 
