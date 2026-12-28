@@ -438,10 +438,10 @@ Split into five steps, each planned when the one before it is done:
 
 Split into two steps, each planned when the one before it is done:
 
-| Step | What                                                                              | State   |
-| ---- | --------------------------------------------------------------------------------- | ------- |
-| 5.1  | [Locking](#step-51-locking) for each account, off by default, and more time       | Done    |
-| 5.2  | The child's app: warnings, the reason for a lock, asking for a parent, and muting | Outline |
+| Step | What                                                                                  | State   |
+| ---- | ------------------------------------------------------------------------------------- | ------- |
+| 5.1  | [Locking](#step-51-locking) for each account, off by default, and more time           | Done    |
+| 5.2  | [The child's app](#step-52-the-childs-app): warnings, asking for a parent, and muting | Current |
 
 Rejected: the child's app first, as the riskier piece would come last. Until step 5.2, locking works without a warning, so it is only for the virtual machine.
 
@@ -494,10 +494,62 @@ Rejected: the child's app first, as the riskier piece would come last. Until ste
 - A disconnect that Windows accepts, but that does not help, is reported after 5 attempts.
 - An unlock takes until the next read, so up to 5 minutes by default.
 
+### Step 5.2: the child's app
+
+**Status:** approved on 2026-12-28.
+
+**Goal:** the child sees how long the PC can be used, is warned before a foreseeable lock, and is asked to get a parent when the rules cannot be read. Serves must-haves 9, 18 and 21 of the specification.
+
+**Agreed** on 2026-12-28, next to the open points of part 5 below:
+
+- **Every warning is an urgent notification of Windows**, as only those show up during a full-screen program. Rejected: only the last one.
+- **Windows asks once in each account** whether the app may send urgent ones. The app sends a first notification when it starts in an account for the first time, so that a parent can be there and allow it, and `--setup` says so. Rejected: setting the permission ourselves, as that is not documented.
+
+**Decisions**
+
+- **Projects:** `src/FamilyLinkWindows.ChildApp` is the WPF program. `src/FamilyLinkWindows.Messages` is a small library for both programs: what the decider tells the app, when to warn, and all texts. It has no windows, so everything in it is tested on Linux too.
+- **Where it is installed:** in a folder `child-app` inside the program's own, so that `--install` copies it and the child cannot change it. The build of `FamilyLinkWindows` puts it there.
+- **The .NET Desktop Runtime** has to be on the PC. `--install` checks that first, and refuses with a link when it is missing.
+- **Starting it:** the decider starts it with the child's own rights, for accounts with locking switched on, as soon as their session is in use. When it ends, it is started again after 2 seconds, and after 5 quick ends in a row only once a minute, with one entry in the event log. It ends together with the decider, so that an update can replace it. By hand, there is no child's app.
+- **Locking never depends on it.** Any problem with the app only costs the warnings.
+- **Connection:** a named pipe with a random name, which only Windows itself and that account can open. The decider writes, and the app only reads. A way back comes with the PIN in part 8. It carries no ids, and no names of children or devices.
+- **Warnings** come 15, 5 and 1 minutes before a lock, with the reason. Whoever signs in with less time left is told at once. When the end moves, they start over. A lock that comes without notice has none.
+- **Asking for a parent:** while the rules cannot be read, the app says until when the PC still works, first after 30 minutes and then every hour. A short outage is not worth a notification. With an unlimited grace period, only the window says so.
+- **The tray icon** says how long the PC can be used. A click opens a small window with the same, the reason for the next lock, and whether a parent is needed. It has no entry to end the app.
+- **Times** are shown in the time zone of the rules, and not in the one of Windows.
+- **Muting:** the first time an account is locked, the decider starts the app's program with `--mute` in that session, waits for it for a second at most, and then disconnects. When the child signs in too early, it only disconnects, as fast as before.
+- **Changes to a PC:** an entry in the registry of Windows for the name of the notifications, added after each installation or update, and removed by `--uninstall`. The app notes in the child's own profile that the first notification was sent.
+
+**Limits**
+
+- The child can switch the notifications off, or refuse the urgent ones.
+- Muting covers every sound output that is connected at that moment, for everybody who uses the PC. Headphones that are switched on later are not muted.
+- The daily limit is not announced before part 7.
+
+**Tests and documentation**
+
+- Without Windows: when each warning comes, with a late sign-in, an end that moves, and a lock without notice, the reminders, all texts, what the decider sends, when the app is started, started again and slowed down, and that a lock comes first and fast even when the app or muting fails.
+- On Windows: the real pipe with its rights, and the window without showing it. No test mutes a PC.
+- On GitHub: the app is installed, updated and removed with the program, and its entry in the registry too.
+- By hand in the virtual machine, with a prepared script: the first notification, warnings before a bedtime, also in full screen, the window, ending the app, a lock with sound, an outage, an update from step 5.1 while the child is signed in, and uninstalling.
+- Updated: the READMEs with one for each new project, `AGENTS.md`, the solution, and the glossary, with **Child's app**: the program in the child's session that shows the time left and warns before a lock.
+
+**Works when**, in the virtual machine, the child is warned 15, 5 and 1 minutes before bedtime, also during a full-screen program, and the sound is off after the lock.
+
 **Open points of part 5**
 
-- [x] Sound while locked (for step 5.2). In the virtual machine, a video plays on after Win+L. After `tsdiscon` it was silent, but that was a remote connection, which behaves differently. On the parent's PC, `tsdiscon` was refused. Decided on 2026-12-28: when locking, the decider starts the program in the child's session for a moment, which mutes every sound output of the PC. The lock does not wait for it. Nothing unmutes it, and it is not muted again when somebody uses the volume keys. Rejected: muting through the child's app, as the two would have to work together. Whether it works has to be tried in the virtual machine.
-- [ ] A lock by a parent: at once, or after a last warning (for step 5.2)?
+- [x] Sound while locked (for step 5.2). In the virtual machine, a video plays on after Win+L. After `tsdiscon` it was silent, but that was a remote connection, which behaves differently. On the parent's PC, `tsdiscon` was refused. Decided on 2026-12-28: when locking, the decider starts the program in the child's session for a moment, which mutes every sound output of the PC. The lock waits for it, but for a second at most (changed after the spike, before that it did not wait). Nothing unmutes it, and it is not muted again when somebody uses the volume keys. Rejected: muting through the child's app, as the two would have to work together. It works, see the spike below.
+- [x] A lock by a parent: at once, or after a last warning (for step 5.2)? At once, like the phone does (2026-12-28), and so is every lock that could not be foreseen. Rejected: one minute's notice.
+- [x] How the child's app is built (for step 5.2): a second program with WPF and its Fluent theme, which the parent's app and the PIN dialog use too (2026-12-28). It needs the .NET Desktop Runtime. Rejected: Windows Forms, as it looks dated, and Avalonia and WinUI 3.
+- [x] What a warning looks like (for step 5.2): a normal notification of Windows, which the child can switch off (2026-12-28). Rejected: a window of our own. Whether notifications show up during a full-screen game is tried in a spike.
+- [x] Languages (for step 5.2): English, with all texts in one place, so that others can be added (2026-12-28).
+- [x] Where the child's app runs (for step 5.2): only for accounts with locking switched on (2026-12-28).
+- [x] Spike for step 5.2, in `./.workflow/.temp/spike-child-app/`: does a WPF app that a service starts show a tray icon and notifications in the child's session, do they show up during a full-screen program, and does muting work? Results on 2026-12-28 in the virtual machine, all yes:
+  - The app starts in the child's session, shows its icon and its window, and comes back when the child ends it.
+  - Without a full-screen program, all kinds of notifications show up. During one, only the kind that Windows calls urgent does. Windows asks whoever sees the first urgent one whether the app may send them.
+  - Muting takes about 0.1 seconds. When the session was disconnected at the same moment, it failed, as the sound output of a remote connection was already gone. So muting has to come first.
+  - Only tried with the sound of a remote connection, as the virtual machine has no other. On the parent's PC, the state of the real outputs was read correctly, without changing it.
+  - A WPF program also builds on Linux, so the checks on Ubuntu can stay.
 
 ## Known open issues
 

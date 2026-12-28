@@ -16,7 +16,7 @@ A Windows application that applies a child's Google Family Link screen-time rule
 6. **Follows today's changes.** Changes for today only, unlocks and bonus time count, not only the weekly schedule.
 7. **Counts its own time.** The daily limit applies to time spent on the PC, as Family Link gives each device its own daily limit. Time counts while the child's session is unlocked and in use. It pauses after a few minutes without input, unless video or sound is playing.
 8. **Works offline** from the last known rules, for a limited time: see must-have 21.
-9. **Locks the Windows session when access ends**, and locks it again if the child signs back in before access returns. Programs stay open. The PC's sound is muted when it locks. The child is told why beforehand.
+9. **Locks the Windows session when access ends**, and locks it again if the child signs back in before access returns. Programs stay open. The PC's sound is muted when it locks. The child is warned beforehand, except when a lock comes without notice, such as a parent's lock.
 10. **Dry run.** The application can report what it would do without locking anything. A new installation starts this way.
 11. **Honest setup.** Setup asks the parent to confirm that an administrator account for the parent exists and that the child's account is a standard one, and to pick the child's Windows account. It warns, but does not stop, when the disk is not encrypted.
 12. **Tells the parent when it needs attention**, above all when the Google sign-in has expired, in the parent's app.
