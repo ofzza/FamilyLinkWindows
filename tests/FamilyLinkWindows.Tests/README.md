@@ -5,6 +5,8 @@ Tests of [`FamilyLinkWindows`](../../src/FamilyLinkWindows/README.md). They use 
 | File                                                           |                                                                                                        |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `DeciderTests.cs`                                              | The reader and the decider together, through real files, minute by minute                              |
+| `LockingTests.cs`                                              | Who is locked and when, with stand-ins for the sessions. On Windows, the real ones are only listed     |
+| `TimeInputTests.cs`                                            | How a parent can write an amount of time                                                               |
 | `DecisionTextTests.cs`                                         | How a decision is said in words                                                                        |
 | `SetupTests.cs`                                                | The questions of `--setup`, with a stand-in for the terminal                                           |
 | `LastRulesTests.cs`                                            | The file with the last known rules                                                                     |

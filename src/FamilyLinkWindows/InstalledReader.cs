@@ -26,6 +26,23 @@ internal interface IReaderService
   Task SignInAsync(string password, CancellationToken cancellationToken);
 }
 
+/// <summary>What <c>--setup</c> needs to know about the installed program, and can only do there.</summary>
+internal interface IInstalledProgram
+{
+  /// <summary>What applies to each account now, as the decider sees it, and how both services are doing.</summary>
+  IReadOnlyList<string> Describe(Settings settings);
+
+  /// <summary>Whether the rules allow the account to be used now, whether or not it is really locked.</summary>
+  bool IsAllowed(Settings settings, Assignment assignment);
+
+  /// <returns>When the last grace period ends or has ended, or <see langword="null"/> when none runs, or it is unlimited.</returns>
+  DateTimeOffset? FindGraceEnd(Settings settings);
+
+  /// <summary>Saves what only the decider needs, which notices it by itself. This also works while the reader does not.</summary>
+  /// <exception cref="SettingsException">The settings cannot be saved.</exception>
+  void SaveForDecider(Settings settings);
+}
+
 /// <summary>
 /// Lets <c>--setup</c> work with the installed reader. Only the reader can open the Google sign-in, so everything about
 /// Family Link comes from the files that it leaves.
@@ -34,7 +51,7 @@ internal interface IReaderService
 /// <param name="service">Starts and stops the reader.</param>
 /// <param name="user">The Windows user of the reader.</param>
 /// <param name="time">The clock to wait with.</param>
-internal sealed class InstalledReader(DataDirectory data, IReaderService service, IReaderUser user, TimeProvider time) : IFamilyLinkReader
+internal sealed class InstalledReader(DataDirectory data, IReaderService service, IReaderUser user, TimeProvider time) : IFamilyLinkReader, IInstalledProgram
 {
   /// <summary>The browser alone can take a while to start on a slow PC.</summary>
   private static readonly TimeSpan LongestWait = TimeSpan.FromMinutes(2);
@@ -61,13 +78,11 @@ internal sealed class InstalledReader(DataDirectory data, IReaderService service
     return last.AllFailures.FirstOrDefault() is { } failure ? $"The last read at {at} failed. {failure.Advice}" : $"The last read at {at} worked.";
   }
 
-  /// <summary>What applies to each account now, as the decider sees it, and how both services are doing.</summary>
   public IReadOnlyList<string> Describe(Settings settings)
   {
     var now = time.GetUtcNow();
     var timeZone = settings.FindTimeZone()!;
-    // Without extra time for the start, as nobody knows here when the decider has started.
-    var decisions = new Decisions(settings, timeZone, DateTimeOffset.MinValue);
+    var decisions = Decisions(settings);
     var report = _lastRules.TryRead();
     return
     [
@@ -77,13 +92,37 @@ internal sealed class InstalledReader(DataDirectory data, IReaderService service
     ];
   }
 
-  /// <summary>Starts the reader when somebody has stopped it, for example by closing the terminal during a sign-in.</summary>
-  /// <exception cref="SettingsException">It does not start.</exception>
-  public void EnsureRunning()
+  public bool IsAllowed(Settings settings, Assignment assignment) => Decisions(settings).Decide(assignment, _lastRules.TryRead(), time.GetUtcNow()).IsAllowed;
+
+  public DateTimeOffset? FindGraceEnd(Settings settings)
   {
-    if (!service.IsRunning)
+    var report = _lastRules.TryRead();
+    return settings.Assignments.Max(a => Decisions(settings).FindGraceEnd(a, report, time.GetUtcNow()));
+  }
+
+  public void SaveForDecider(Settings settings) => settings.Save(data.SettingsFile);
+
+  /// <summary>Without extra time for the start, as nobody knows here when the decider has started.</summary>
+  private static Decisions Decisions(Settings settings) => new(settings, settings.FindTimeZone()!, DateTimeOffset.MinValue, canLock: true);
+
+  /// <summary>Starts the reader when somebody has stopped it, for example by closing the terminal during a sign-in.</summary>
+  /// <returns>What went wrong, or <see langword="null"/>. A parent can still allow more time then.</returns>
+  public string? EnsureRunning()
+  {
+    if (service.IsRunning)
+    {
+      return null;
+    }
+    try
     {
       Restart();
+      return null;
+    }
+    catch (SettingsException e)
+    {
+      // No new read will come, so the last one is the best there is.
+      _outdated = null;
+      return e.Message;
     }
   }
 

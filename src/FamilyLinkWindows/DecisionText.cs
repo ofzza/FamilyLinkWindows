@@ -3,7 +3,7 @@ using FamilyLink.Core;
 
 namespace FamilyLinkWindows;
 
-/// <summary>Says in words what the PC would do.</summary>
+/// <summary>Says in words what the PC does, or would do.</summary>
 internal sealed class DecisionText(ScreenTimePolicy policy, GracePeriods periods, TimeZoneInfo timeZone)
 {
   // The time on the PC is not counted yet, so the daily limit is shown on its own.
@@ -13,14 +13,12 @@ internal sealed class DecisionText(ScreenTimePolicy policy, GracePeriods periods
   /// <param name="known">The rules that decide.</param>
   /// <param name="now">The time to decide for.</param>
   /// <param name="seenFrom">The time that days are named from, which is normally the same.</param>
-  public string Describe(KnownRules known, DateTimeOffset now, DateTimeOffset seenFrom)
+  /// <param name="locks">Whether the account is really locked.</param>
+  public string Describe(KnownRules known, DateTimeOffset now, DateTimeOffset seenFrom, bool locks = false)
   {
-    var withoutLimit = known with
-    {
-      Rules = known.Rules with { DailyLimits = new Dictionary<DayOfWeek, int>(), DailyLimitChanges = new Dictionary<DateOnly, int>() },
-    };
+    var withoutLimit = WithoutLimit(known);
     var decision = policy.Evaluate(withoutLimit, periods, NotCounted, now);
-    var text = decision.Allowed ? Allowed(withoutLimit, decision, seenFrom) : $"would lock: {Reason(decision, seenFrom)}";
+    var text = decision.Allowed ? Allowed(withoutLimit, decision, seenFrom) : Locked(Reason(decision, seenFrom), locks);
     if (decision.Reason != AccessReason.RulesTooOld && policy.DailyLimit(known.Rules, now) is { } limit)
     {
       text += $". Daily limit of {limit.TotalMinutes:0} minutes, which is not applied yet";
@@ -28,8 +26,22 @@ internal sealed class DecisionText(ScreenTimePolicy policy, GracePeriods periods
     return text;
   }
 
+  public bool IsAllowed(KnownRules known, DateTimeOffset now) => policy.Evaluate(WithoutLimit(known), periods, NotCounted, now).Allowed;
+
+  private static KnownRules WithoutLimit(KnownRules known) => known with
+  {
+    Rules = known.Rules with { DailyLimits = new Dictionary<DayOfWeek, int>(), DailyLimitChanges = new Dictionary<DateOnly, int>() },
+  };
+
+  /// <summary>Some reasons already say that it is locked.</summary>
+  private static string Locked(string reason, bool locks) =>
+    !locks ? $"would lock: {reason}" : reason.StartsWith("locked", StringComparison.Ordinal) ? reason : $"locked: {reason}";
+
   /// <summary>Leaves out the day only for today and the coming morning, when nobody would take it for another day.</summary>
-  public string Clock(DateTimeOffset moment, DateTimeOffset now)
+  public string Clock(DateTimeOffset moment, DateTimeOffset now) => Clock(moment, now, timeZone);
+
+  /// <inheritdoc cref="Clock(DateTimeOffset, DateTimeOffset)"/>
+  public static string Clock(DateTimeOffset moment, DateTimeOffset now, TimeZoneInfo timeZone)
   {
     var local = TimeZoneInfo.ConvertTime(moment, timeZone);
     var days = (local.Date - TimeZoneInfo.ConvertTime(now, timeZone).Date).Days;

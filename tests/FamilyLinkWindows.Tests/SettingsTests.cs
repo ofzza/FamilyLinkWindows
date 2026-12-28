@@ -34,7 +34,12 @@ public sealed class SettingsTests : IDisposable
         "gracePeriod": {
           "offlineHours": 24,
           "needsParentHours": 24,
-          "readerStartMinutes": 2
+          "readerStartMinutes": 2,
+          "extendedUntil": null
+        },
+        "timing": {
+          "decideEverySeconds": 5,
+          "checkSessionsEveryMilliseconds": 250
         },
         "assignments": [
           {
@@ -50,6 +55,7 @@ public sealed class SettingsTests : IDisposable
               "id": "ana-phone",
               "name": "Phone 1"
             },
+            "lock": false,
             "enforce": {
               "parentLock": true,
               "bedtime": true,
@@ -91,6 +97,11 @@ public sealed class SettingsTests : IDisposable
   [InlineData("""{ "gracePeriod": { "offlineHours": -1 } }""")]
   [InlineData("""{ "gracePeriod": { "needsParentHours": 8761 } }""")]
   [InlineData("""{ "gracePeriod": { "needsParentHours": "unlimited" } }""")]
+  [InlineData("""{ "gracePeriod": { "extendedUntil": "tomorrow" } }""")]
+  [InlineData("""{ "timing": { "decideEverySeconds": 0 } }""")]
+  [InlineData("""{ "timing": { "decideEverySeconds": 61 } }""")]
+  [InlineData("""{ "timing": { "checkSessionsEveryMilliseconds": 99 } }""")]
+  [InlineData("""{ "timing": { "checkSessionsEveryMilliseconds": 5001 } }""")]
   [InlineData("""{ "assignments": [{ "child": { "id": "1", "name": "Ana" } }] }""")]
   public void AFileThatMakesNoSense_IsRefused(string text)
   {

@@ -113,13 +113,47 @@ public sealed class InstalledReaderTests : IDisposable
   [Fact]
   public void AReaderThatWasStopped_IsStarted()
   {
-    _reader.EnsureRunning();
+    Assert.Null(_reader.EnsureRunning());
     Assert.Empty(_windows.Steps);
 
     _windows.IsRunning = false;
     Assert.StartsWith("The reader is not running.", _reader.Status(Zagreb), StringComparison.Ordinal);
-    _reader.EnsureRunning();
+    Assert.Null(_reader.EnsureRunning());
     Assert.True(_windows.IsRunning);
+  }
+
+  /// <summary>A parent has to be able to allow more time, above all then.</summary>
+  [Fact]
+  public async Task WithABrokenReader_TheLastReadStillCounts_AndMoreTimeCanBeSaved()
+  {
+    Report(rules: new() { Action = new ParentAction.Lock() });
+    var settings = new Settings { TimeZone = Zagreb.Id, Assignments = [AnasPhone] };
+    _windows.IsRunning = false;
+    _windows.FailsAt = "start";
+
+    Assert.Contains("start failed.", _reader.EnsureRunning(), StringComparison.Ordinal);
+    Assert.Equal(2, (await _reader.ListChildrenAsync(Token)).Count);
+    Assert.False(_reader.IsAllowed(settings, AnasPhone));
+    _windows.Steps.Clear();
+    _reader.SaveForDecider(settings with { GracePeriod = new() { ExtendedUntil = At(20) } });
+
+    Assert.Equal(At(20), Settings.Load(_data.SettingsFile).GracePeriod.ExtendedUntil);
+    Assert.Empty(_windows.Steps);
+  }
+
+  /// <summary>The clock says 18:00, and the reader was last heard of at 17:51 or 17:20.</summary>
+  [Fact]
+  public void TheEndOfAGracePeriod_IsKnown_WhenOneRuns()
+  {
+    var settings = new Settings { TimeZone = Zagreb.Id, Assignments = [AnasPhone, IvosPhone] };
+    Assert.Null(_reader.FindGraceEnd(settings));
+    Report();
+    Assert.Null(_reader.FindGraceEnd(settings));
+
+    _lastRead = At(17, 19);
+    Report();
+    Assert.Equal(At(17, 20, day: 26), _reader.FindGraceEnd(settings));
+    Assert.Null(_reader.FindGraceEnd(settings with { GracePeriod = new() { NeedsParentHours = null } }));
   }
 
   [Fact]
@@ -198,7 +232,7 @@ public sealed class InstalledReaderTests : IDisposable
     var output = new StringWriter();
     var accounts = new OneAccount();
     var setup = new Setup(_reader, accounts, _reader.Save, canOpenWindow: true, new FakeTime(At(18), At(19), _stop), Zagreb, [Zagreb],
-      new StringReader("y\ny\n1\n1\n1\n0"), output, _reader.Describe);
+      new StringReader("y\ny\n1\n1\n1\n\n0"), output, _reader);
 
     Assert.True(await setup.RunAsync(new(), Token));
 

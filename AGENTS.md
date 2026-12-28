@@ -106,6 +106,8 @@ There is no `.editorconfig` in this repository. Follow the surrounding code.
 - **`WindowsReaderUser.Mark` and the names of the user and of the services must not change.** A user is only ever changed or deleted when it has that description, so an installed one would be left behind.
 - **`--setup` of the installed program cannot open the Google sign-in,** as it belongs to the user of the reader. It only knows what the reader leaves in `last-rules.json` and `family.json`.
 - **The decider only reads.** It has full rights, and the user of the reader can change the directories it works with, so it must not write files or start programs there.
+- **No test may lock a session,** as that would disconnect whoever runs it. Tests use a stand-in for `IWindowsSessions`, and only list the real sessions.
+- **`--setup` has to work without Family Link and without the reader,** as that is when a parent has to allow more time.
 - **App usage arrives late.** Settings and locks show up within seconds, but per-app usage has been seen to lag by about 40 minutes.
 - **Never write a parent's Google cookies or tokens anywhere.** Requests run inside the signed-in browser page, so the code never needs to copy them. Never commit real account ids, device ids, names or captured answers either.
 - `.gitignore` ignores `.vscode/` but re-includes `settings.json`, `tasks.json`, `launch.json` and `extensions.json`. Any other `.vscode/` file must be re-included there before it can be committed.

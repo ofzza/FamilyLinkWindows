@@ -9,7 +9,7 @@ Decides whether a device may be used at a given moment, why, and until when. It 
 | `ReaderWatch.cs`      | Notices when whoever reads the rules has stopped                                                            |
 | `ScreenTimePolicy.cs` | `ScreenTimePolicy.Evaluate`, which turns rules, usage and a time into an `AccessDecision`, and `DailyLimit` |
 
-`KnownRules.cs` adds rules that may be old: when they cannot be read, a grace period runs from the first failed read, and afterwards nothing is allowed until they can be read again. There are two lengths, for being offline and for when a parent has to do something. Once a parent is needed, going offline does not change that. `ReaderWatch.cs` starts it at the last sign of life when nobody reads the rules any more.
+`KnownRules.cs` adds rules that may be old: when they cannot be read, a grace period runs from the first failed read, and afterwards nothing is allowed until they can be read again. There are two lengths, for being offline and for when a parent has to do something. Once a parent is needed, going offline does not change that. A parent can allow more time, which delays the end. `ReaderWatch.cs` starts it at the last sign of life when nobody reads the rules any more.
 
 What decides, from strongest to weakest, before a grace period has ended:
 

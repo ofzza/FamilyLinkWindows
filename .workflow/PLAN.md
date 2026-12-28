@@ -16,7 +16,7 @@ Each part tests an assumption or gives something usable, and the riskiest assump
 | 2   | [Spike: lock from a service](#part-2-spike-lock-from-a-service): lock a chosen account's session, lock it again after a sign-in, start a program in its session | The PC can be controlled as specified                                        | Done    |
 | 3   | [`DotNetSelfManagedService`](#part-3-dotnetselfmanagedservice): service or command line, install, uninstall, start, stop, restart, status                       | A reusable base for the service                                              | Done    |
 | 4   | [Service in dry run](#part-4-service-in-dry-run): configurable account, child and device, read rules, saved for offline use, log of what it would do            | First real version, safe to leave running                                    | Current |
-| 5   | [Locking](#part-5-locking) for the parent's locks, downtime and school time, with warnings, the grace period and the child's app                                | First usable version                                                         | Outline |
+| 5   | [Locking](#part-5-locking) for the parent's locks, downtime and school time, with warnings, the grace period and the child's app                                | First usable version                                                         | Current |
 | 6   | Parent's app: state, settings, Google sign-in, extending the grace period                                                                                       | Settings without editing files                                               | Outline |
 | 7   | Time on the PC, daily limit and bonus time                                                                                                                      | The daily limit works                                                        | Outline |
 | 8   | Ask a parent, with a PIN                                                                                                                                        | A parent can grant time and extend the grace period from the child's session | Outline |
@@ -440,14 +440,14 @@ Split into two steps, each planned when the one before it is done:
 
 | Step | What                                                                              | State   |
 | ---- | --------------------------------------------------------------------------------- | ------- |
-| 5.1  | [Locking](#step-51-locking) for each account, off by default, and more time       | Current |
+| 5.1  | [Locking](#step-51-locking) for each account, off by default, and more time       | Done    |
 | 5.2  | The child's app: warnings, the reason for a lock, asking for a parent, and muting | Outline |
 
 Rejected: the child's app first, as the riskier piece would come last. Until step 5.2, locking works without a warning, so it is only for the virtual machine.
 
 ### Step 5.1: locking
 
-**Status:** approved on 2026-12-28.
+**Status:** done on 2026-12-28.
 
 **Goal:** the decider really locks the accounts for which a parent has switched that on. Serves must-haves 9, 10 and 21 of the specification, and 22 in part.
 
@@ -486,6 +486,13 @@ Rejected: the child's app first, as the riskier piece would come last. Until ste
 - Updated: the READMEs, `AGENTS.md` and the glossary, with **Lock**: keeping a Windows account out of its session, by disconnecting it whenever it is in use.
 
 **Works when**, in the virtual machine, a lock in Family Link shows the sign-in screen at the next read, an early sign-in ends within about a second, and the account can be used again after the unlock.
+
+**Built on 2026-12-28**, and tried in the virtual machine with a real account: a lock, early sign-ins, a restart during the lock, the unlock, the parent signing in meanwhile, the end of a grace period without a network, 5 more minutes and the lock after them, the recovery, and uninstalling during a lock. All of it worked. What came up:
+
+- An early sign-in was locked again within about a second, also after a restart. Open programs stayed open.
+- `--setup` used to end when Family Link could not be read, which is when more time is needed. Its menu now opens anyway, without the entries that need Family Link. Saving more time or locking does not start the reader again, so it also works when the reader is broken.
+- A disconnect that Windows accepts, but that does not help, is reported after 5 attempts.
+- An unlock takes until the next read, so up to 5 minutes by default.
 
 **Open points of part 5**
 

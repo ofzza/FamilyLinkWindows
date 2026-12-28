@@ -1,6 +1,6 @@
 # FamilyLinkWindows
 
-The program. It has two services: the **reader** reads Family Link with few rights, and the **decider** decides from that what the PC would do, with full rights. Both only report for now (a dry run), so nothing is locked. By hand, both run in one window and work in the same way. It is built on [`DotNetSelfManagedService`](https://github.com/ofzza/DotNetSelfManagedService), which describes the other flags.
+The program. It has two services: the **reader** reads Family Link with few rights, and the **decider** decides from that what the PC does, with full rights. It locks the Windows accounts for which a parent has switched that on, and only reports what it would do for all others (a dry run). By hand, both run in one window and work in the same way, but nothing is ever locked. It is built on [`DotNetSelfManagedService`](https://github.com/ofzza/DotNetSelfManagedService), which describes the other flags.
 
 ```powershell
 FamilyLinkWindows.exe --setup              # sign in to Google, and choose which child and device the PC follows
@@ -19,20 +19,32 @@ FamilyLinkWindows.exe --uninstall --purge  # remove everything
 After installing, use `--setup` **in a terminal with administrator rights**. It then sets up the installed program instead of what runs by hand, and says what applies now, how the last read went and whether the decider runs. The two have settings and a sign-in of their own.
 
 - **Signing in always starts from scratch.** Windows needs the user's password to open the window, so the user gets a new one each time, which makes the old sign-in unreadable.
-- **After every change**, `--setup` starts the reader again. The decider notices changes within a few seconds.
+- **After most changes**, `--setup` starts the reader again. The decider notices changes within a few seconds.
 - **The event log of Windows** (Event Viewer > Windows Logs > Application, source `FamilyLinkWindows`) says when reading fails and works again, when the reader falls silent, and whenever the decision for an account changes. Everybody can read it, so it only names Windows accounts, and never the child or the device.
 - **`--uninstall`** always deletes the Google sign-in. Windows usually only lets go of the user's folder after a restart. The user is switched off until then, and a task deletes both and itself at the next start of Windows. If the user `FamilyLinkWindows` is still there afterwards, use `--uninstall` again.
 - **A user of that name that this program has not created** is never changed, and stops the installation.
 
+## Locking
+
+Locking is off until a parent switches it on for a Windows account, in `--setup` of the installed program. **There is no warning before a lock yet, and the child is not told why.**
+
+When the rules do not allow using the PC, the decider disconnects the session of the account, which shows the sign-in screen of Windows. Programs stay open, and other accounts are not touched. Whoever signs in too early sees the desktop for less than about a second.
+
+- **Nothing stays locked by itself.** When the decider is stopped or removed, everybody can sign in again.
+- **Whoever runs `--setup` cannot switch it on for their own account**, so that the only administrator of a PC is never locked out. Two administrators can still lock each other. Windows' safe mode is the way out, as the program does not run there.
+- **The daily limit** does not lock yet.
+
 ## When the rules cannot be read
 
-The last known rules keep applying, and it tries again every minute. This grace period starts with the first failed read. Starting the program or the PC again changes nothing about it. When it ends, the PC would lock until the rules can be read again.
+The last known rules keep applying, and it tries again every minute. This grace period starts with the first failed read. Starting the program or the PC again changes nothing about it. When it ends, the PC locks until the rules can be read again.
 
 - **Offline**, when Family Link cannot be reached: 24 hours.
 - **Needs a parent**, for everything else, such as an expired sign-in or a device that is gone: 24 hours. This stays the reason until a read works, so that unplugging the network does not change which of the two counts.
 - **When the reader itself has stopped**, nobody notices a failed read. So the decider counts it as silent when it has not reported for 10 minutes longer than usual. The grace period is then the one that needs a parent, and starts at the last report.
 
 After a start of Windows, the reader gets 2 minutes to report before its silence can lock the PC. Bedtime and a parent's lock apply at once.
+
+While a grace period runs, and after it has ended, `--setup` offers to **allow more time**, such as `15m`, `2h` or `1h 30m`, as often as needed. It is added to the end of the grace period, or counts from now when that has passed, and applies to all accounts. Bedtime and a parent's lock still apply. This also works while Family Link cannot be read or the reader does not start.
 
 Rules that were never read restrict nothing.
 
@@ -47,14 +59,16 @@ Other standard accounts of the PC cannot read either place, and the second one n
 
 `settings.json` is written by `--setup`, and can be changed by hand while the program is not running. For the installed program, use `--restart` afterwards, as only the decider notices such a change by itself:
 
-| Setting            |                                                                                                                            |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| `readEveryMinutes` | How often to read the rules: 5, or 1 to 1440                                                                               |
-| `browser`          | `edge`, or `chrome`. Each needs a sign-in of its own                                                                       |
-| `timeZone`         | Where the hours of Family Link apply, confirmed in `--setup`. The one of Windows does not count, as a child can change it  |
-| `gracePeriod`      | `offlineHours` and `needsParentHours`: 24 each, or 0 to 8760, or `null` for unlimited. `readerStartMinutes`: 2, or 0 to 60 |
-| `assignments`      | The Windows accounts, each with the child and the followed device it belongs to                                            |
-| `enforce`          | In an assignment: which restrictions apply. `parentLock`, `bedtime` and `dailyLimit` are on, and `schoolTime` is off       |
+| Setting            |                                                                                                                                                                                                                        |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `readEveryMinutes` | How often to read the rules: 5, or 1 to 1440                                                                                                                                                                           |
+| `browser`          | `edge`, or `chrome`. Each needs a sign-in of its own                                                                                                                                                                   |
+| `timeZone`         | Where the hours of Family Link apply, confirmed in `--setup`. The one of Windows does not count, as a child can change it                                                                                              |
+| `gracePeriod`      | `offlineHours` and `needsParentHours`: 24 each, or 0 to 8760, or `null` for unlimited. `readerStartMinutes`: 2, or 0 to 60. `extendedUntil`: set by "allow more time"                                                  |
+| `timing`           | `decideEverySeconds`: how often the decider looks at the rules and the clock, 5, or 1 to 60. `checkSessionsEveryMilliseconds`: how often it looks for an early sign-in while an account is locked, 250, or 100 to 5000 |
+| `assignments`      | The Windows accounts, each with the child and the followed device it belongs to                                                                                                                                        |
+| `lock`             | In an assignment: whether the account is really locked. Off, and only used by the installed program                                                                                                                    |
+| `enforce`          | In an assignment: which restrictions apply. `parentLock`, `bedtime` and `dailyLimit` are on, and `schoolTime` is off                                                                                                   |
 
 `last-rules.json` holds the last known rules, and `family.json` the children with their addresses and devices, for `--setup`. Neither is meant to be changed by hand. A file that cannot be used is replaced at the next read. The reader notes every attempt to read in `last-rules.json`, also a failed one, so that the decider can tell when it has stopped.
 
@@ -81,6 +95,9 @@ The daily limit is only shown for now, as the program does not count the time on
 | `WindowsReaderService.cs` | Starts and stops the service, and opens the window to sign in             |
 | `DeciderLoop.cs`          | The work of the decider, and what it reports                              |
 | `Decisions.cs`            | Decides for one account, from the rules and the last report               |
+| `SessionLock.cs`          | Keeps accounts out of their sessions                                      |
+| `WindowsSessions.cs`      | Lists and disconnects the sessions of Windows                             |
+| `TimeInput.cs`            | Understands an amount of time, such as `1h 30m`                           |
 | `ConsoleLog.cs`           | Shows what the services report when they run by hand                      |
-| `DecisionText.cs`         | Says in words what the PC would do                                        |
+| `DecisionText.cs`         | Says in words what the PC does, or would do                               |
 | `WindowsAccounts.cs`      | Lists the accounts of the PC                                              |

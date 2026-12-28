@@ -15,6 +15,16 @@ public sealed class SetupTests
     ];
   }
 
+  private sealed class FakeInstalled(SetupTests test) : IInstalledProgram
+  {
+    public bool Allowed { get; set; } = true;
+    public DateTimeOffset? GraceEnd { get; set; }
+    public IReadOnlyList<string> Describe(Settings settings) => ["The decider is running."];
+    public bool IsAllowed(Settings settings, Assignment assignment) => Allowed;
+    public DateTimeOffset? FindGraceEnd(Settings settings) => GraceEnd;
+    public void SaveForDecider(Settings settings) => test._saved = settings;
+  }
+
   private readonly FakeReader _reader = new();
   private readonly StringWriter _output = new();
   private Settings? _saved;
@@ -27,6 +37,17 @@ public sealed class SetupTests
     using var stop = new CancellationTokenSource();
     var setup = new Setup(_reader, new FakeAccounts(), s => _saved = s, canOpenWindow, new FakeTime(At(18), At(19), stop), Zagreb, Zones,
       new StringReader(string.Join('\n', answers)), _output);
+    return await setup.RunAsync(settings, TestContext.Current.CancellationToken);
+  }
+
+  /// <summary>The same for the installed program, run by the account "parent".</summary>
+  private async Task<bool> RunInstalled(FakeInstalled installed, Settings settings, params string[] answers)
+  {
+    _saved = null;
+    _output.GetStringBuilder().Clear();
+    using var stop = new CancellationTokenSource();
+    var setup = new Setup(_reader, new FakeAccounts(), s => _saved = s, true, new FakeTime(At(18), At(19), stop), Zagreb, Zones,
+      new StringReader(string.Join('\n', answers)), _output, installed, "s-1-5-21-1-1-1-1000");
     return await setup.RunAsync(settings, TestContext.Current.CancellationToken);
   }
 
@@ -268,5 +289,104 @@ public sealed class SetupTests
 
     Assert.Equal("Asia/Tokyo", _saved!.TimeZone);
     Assert.Contains($"Time zone: {Zagreb.DisplayName}", Output, StringComparison.Ordinal);
+  }
+
+  /// <summary>Neither a new account nor an update may start to lock by itself.</summary>
+  [Fact]
+  public async Task Locking_IsOnlySwitchedOnAfterAYes()
+  {
+    await RunInstalled(new(this), Empty, "1", "1", "1", "", "0");
+    Assert.False(Assert.Single(_saved!.Assignments).Lock);
+    Assert.Contains("kid follows Phone 1 of Ana. Locking is off", Output, StringComparison.Ordinal);
+
+    await RunInstalled(new(this), Empty, "1", "1", "1", "y", "0");
+    Assert.True(Assert.Single(_saved!.Assignments).Lock);
+    Assert.Contains("kid follows Phone 1 of Ana. Locking is on", Output, StringComparison.Ordinal);
+    Assert.DoesNotContain("right now", Output, StringComparison.Ordinal);
+  }
+
+  [Fact]
+  public async Task Locking_CanBeSwitchedLater_AndKeepsEverythingElse()
+  {
+    await RunInstalled(new(this) { Allowed = false }, WithAnasPhone, "3", "y", "0");
+    Assert.Equal([WithAnasPhone.Assignments[0] with { Lock = true }], _saved!.Assignments);
+    Assert.Contains("This would lock kid right now.", Output, StringComparison.Ordinal);
+
+    var on = _saved;
+    // Another device does not switch it off.
+    await RunInstalled(new(this), on, "2", "1", "2", "0");
+    Assert.Equal(("ana-tablet", true), (_saved!.Assignments[0].FollowedDevice.Id, _saved.Assignments[0].Lock));
+
+    // Switching it off needs no further question.
+    await RunInstalled(new(this), on, "3", "0");
+    Assert.Equal(WithAnasPhone.Assignments, _saved!.Assignments);
+  }
+
+  /// <summary>Otherwise the only administrator of a PC could be locked out.</summary>
+  [Fact]
+  public async Task WhoeverRunsSetup_CannotBeLocked()
+  {
+    // Add "parent", which is an administrator, and then try to switch locking on.
+    await RunInstalled(new(this), Empty, "2", "y", "1", "1", "3", "0");
+
+    Assert.False(Assert.Single(_saved!.Assignments).Lock);
+    Assert.Contains("You are using parent yourself, so it cannot be locked.", Output, StringComparison.Ordinal);
+  }
+
+  /// <summary>Nothing is locked then.</summary>
+  [Fact]
+  public async Task ByHand_LockingIsNotMentioned()
+  {
+    await Run("1", "1", "1", "0");
+
+    Assert.DoesNotContain("Locking", Output, StringComparison.OrdinalIgnoreCase);
+    Assert.DoesNotContain("more time", Output, StringComparison.Ordinal);
+  }
+
+  [Theory]
+  [InlineData(20, "15m", 20, 15)]
+  [InlineData(20, "", 44, 0)]
+  // It has ended already, so it counts from now.
+  [InlineData(17, "1h 30m", 19, 30)]
+  public async Task MoreTime_CountsFromTheEnd_OrFromNow(int end, string answer, int hour, int minute)
+  {
+    var installed = new FakeInstalled(this) { GraceEnd = At(end) };
+
+    await RunInstalled(installed, WithAnasPhone, "5", "soon", answer, "", "0");
+
+    Assert.Equal(At(0).AddHours(hour).AddMinutes(minute), _saved!.GracePeriod.ExtendedUntil);
+    Assert.Contains("Enter minutes, hours or both, up to 8760 hours.", Output, StringComparison.Ordinal);
+
+    await RunInstalled(installed, WithAnasPhone, "5", "15m", "n", "0");
+    Assert.Null(_saved);
+  }
+
+  [Fact]
+  public async Task MoreTime_IsOnlyOfferedDuringOrAfterAGracePeriod()
+  {
+    await RunInstalled(new(this), WithAnasPhone, "0");
+
+    Assert.DoesNotContain("Allow more time", Output, StringComparison.Ordinal);
+  }
+
+  /// <summary>That is when it is needed most, and the parent may not want to sign in now.</summary>
+  [Theory]
+  [InlineData(ReadProblem.SignedOut)]
+  [InlineData(ReadProblem.BrowserFailed)]
+  public async Task WhenFamilyLinkCannotBeRead_MoreTimeAndLockingCanStillBeChanged(ReadProblem problem)
+  {
+    _reader.Problem = new(problem, "It does not work.");
+    string[] noSignIn = problem == ReadProblem.SignedOut ? ["n"] : [];
+
+    // Remove, locking, more time.
+    Assert.True(await RunInstalled(new(this) { GraceEnd = At(17) }, WithAnasPhone, [.. noSignIn, "3", "2h", "y", "1", "y", "0"]));
+
+    Assert.Equal(At(20), _saved!.GracePeriod.ExtendedUntil);
+    Assert.True(_saved.Assignments[0].Lock);
+    Assert.DoesNotContain("Add a Windows account", Output, StringComparison.Ordinal);
+    Assert.DoesNotContain("Change whom", Output, StringComparison.Ordinal);
+
+    // Nothing is set up yet, so there is nothing to change either.
+    Assert.False(await RunInstalled(new(this), Empty, noSignIn));
   }
 }

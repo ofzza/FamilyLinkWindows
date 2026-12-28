@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
+using FamilyLink.Core;
 using FamilyLink.Reader;
 using Microsoft.Win32;
 
@@ -88,13 +89,24 @@ public sealed class RealInstallationTests
       await WaitForEvent("The decider has started");
       await Run("FamilyLinkWindows.decider is installed: running.", 0, "--status");
 
+      // Nobody has this account, so nobody is locked, but the decider has to look at every session.
+      await Run("FamilyLinkWindows.reader", 0, "--stop");
       start = DateTimeOffset.UtcNow;
-      File.WriteAllText(Path.Combine(Data, "shared", "settings.json"), """
-        { "timeZone": "Europe/Zagreb", "assignments": [{ "account": { "id": "S-1-5-21-1-1-1-1001", "name": "test-account" }, "child": { "id": "c", "name": "test-child" }, "followedDevice": { "id": "d", "name": "test-device" } }] }
-        """);
+      var assignment = new Assignment(new("S-1-5-21-1-1-1-1001", "test-account"), new("c", "test-child"), new("d", "test-device")) { Lock = true };
+      new Settings { TimeZone = "Europe/Zagreb", Assignments = [assignment] }.Save(Path.Combine(Data, "shared", "settings.json"));
+      new LastRules(LastRulesFile).Save(
+        new Dictionary<Assignment, KnownRules> { [assignment] = new(new() { Action = new ParentAction.Lock() }, start) },
+        new(start, null, new Dictionary<Assignment, ReadFailure>()));
+      // An update leaves stopped services stopped.
+      await Run("FamilyLinkWindows.reader", 0, "--start");
       await Run("Updated FamilyLinkWindows.decider", 0, "--install");
       Assert.Equal(user, _user.Find());
-      await WaitForEvent("test-account: nothing is restricted");
+      await WaitForEvent("Locking is on for test-account.");
+      await WaitForEvent("test-account: locked by a parent");
+      // A failure would show up at the first look at the sessions, right after that.
+      await Task.Delay(2000, TestContext.Current.CancellationToken);
+      Assert.DoesNotContain("cannot be listed", await Events(), StringComparison.Ordinal);
+      Assert.DoesNotContain("cannot be found out", await Events(), StringComparison.Ordinal);
       Assert.DoesNotContain("test-child", await Events(), StringComparison.Ordinal);
       Assert.DoesNotContain("test-device", await Events(), StringComparison.Ordinal);
       await WaitForRead(start);

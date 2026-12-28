@@ -2,7 +2,7 @@
 
 ## Next session: start here
 
-Implementation stage. We plan, implement and test one part at a time. Parts 1 and 2, the spikes on the hidden browser and on locking, are done. So is part 3, the reusable service, in its own repository, `../DotNetSelfManagedService`. The library is finished, except for publishing it, which waits until this application is almost done. Step 4.1 (reading and dry run by hand) is done. Step 4.2 (saved rules and the grace period) is done. Step 4.3 (the reader as a service) is done. Its installation test passes on GitHub. Step 4.4 (the decider) is done. Its installation test passes on GitHub. Step 4.5 (the other accounts for the browser) waits, but has to be done before part 6. The plan for step 5.1 (locking) is approved. Next step: build it.
+Implementation stage. We plan, implement and test one part at a time. Parts 1 and 2, the spikes on the hidden browser and on locking, are done. So is part 3, the reusable service, in its own repository, `../DotNetSelfManagedService`. The library is finished, except for publishing it, which waits until this application is almost done. Step 4.1 (reading and dry run by hand) is done. Step 4.2 (saved rules and the grace period) is done. Step 4.3 (the reader as a service) is done. Its installation test passes on GitHub. Step 4.4 (the decider) is done. Its installation test passes on GitHub. Step 4.5 (the other accounts for the browser) waits, but has to be done before part 6. Step 5.1 (locking) is done. Its installation test has not run on GitHub yet, as that needs a push. Next step: plan step 5.2 (the child's app), starting with the open points of part 5.
 
 ## Open questions
 
@@ -46,3 +46,4 @@ Nothing. The sign-in test on the parent's PC has ended, and the parent says that
 - 2026-12-28: step 4.4 done, and tried in the virtual machine with a real account: "Approve and commit".
 - 2026-12-28: must-have 9 revised, so that locking also mutes the sound: "Approve muting".
 - 2026-12-28: part 5 split into two steps, and the plan for step 5.1 approved: "Approve and commit". Must-have 22 revised, so that the parent chooses how much time to add: "Let's just switch from hours to minutes (or not speficy just one unit) for better precision [...] Otherwise approved."
+- 2026-12-28: step 5.1 done, and tried in the virtual machine with a real account: "Approve and commit".

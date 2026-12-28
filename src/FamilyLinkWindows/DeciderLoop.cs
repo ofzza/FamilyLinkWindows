@@ -3,17 +3,16 @@ using Microsoft.Extensions.Logging;
 namespace FamilyLinkWindows;
 
 /// <summary>
-/// The work of the decider: decides from what the reader leaves what the PC would do, and reports every change. It locks
-/// nothing yet, and writes no files. What it logs ends up in the event log, which every user of the PC can read, so it only
+/// The work of the decider: decides from what the reader leaves what the PC does, reports every change, and locks the
+/// accounts for which a parent has switched that on. It writes no files. What it logs ends up in the event log, which every user of the PC can read, so it only
 /// names Windows accounts.
 /// </summary>
 /// <param name="data">Where the settings and the rules are.</param>
 /// <param name="log">Where to report changes.</param>
 /// <param name="startedAt">When it was started, from when on the reader has time to report.</param>
-internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffset startedAt)
+/// <param name="sessions">Locks the accounts, or <see langword="null"/> by hand, when it only reports what it would do.</param>
+internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffset startedAt, SessionLock? sessions = null)
 {
-  private static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
-
   private readonly LastRules _lastRules = new(data.LastRulesFile);
 
   /// <summary>The last good settings.</summary>
@@ -25,6 +24,10 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
 
   /// <summary>What was last reported for each account, by its id.</summary>
   private readonly Dictionary<string, string> _reported = new(StringComparer.OrdinalIgnoreCase);
+
+  /// <summary>The names of the accounts that have to be locked now, by their ids.</summary>
+  private readonly Dictionary<string, string> _locked = new(StringComparer.OrdinalIgnoreCase);
+  private string? _reportedLocking;
   private bool _isSilent;
   private string? _settingsProblem;
   private string? _reportProblem;
@@ -34,9 +37,26 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
     while (true)
     {
       Look(time.GetUtcNow());
-      await Task.Delay(Interval, time, cancellationToken);
+      var timing = _settings?.Timing ?? new();
+      var interval = TimeSpan.FromSeconds(timing.DecideEverySeconds);
+      if (_locked.Count == 0)
+      {
+        await Task.Delay(interval, time, cancellationToken);
+        continue;
+      }
+      var check = TimeSpan.FromMilliseconds(timing.CheckSessionsEveryMilliseconds);
+      check = check < interval ? check : interval;
+      // Counted, and not compared with the clock, as that can be changed meanwhile.
+      for (var checks = (int)(interval / check); checks > 0; checks--)
+      {
+        Hold(time.GetUtcNow());
+        await Task.Delay(check, time, cancellationToken);
+      }
     }
   }
+
+  /// <summary>Keeps everybody out who has to be, once.</summary>
+  internal void Hold(DateTimeOffset now) => sessions?.Hold(_locked, now);
 
   /// <summary>Looks at the files, and decides once.</summary>
   internal void Look(DateTimeOffset now)
@@ -48,9 +68,15 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
       return;
     }
     ReportSilence(now);
+    ReportLocking();
+    _locked.Clear();
     foreach (var assignment in _settings.Assignments)
     {
       var decision = _decisions.Decide(assignment, _report, now);
+      if (sessions is not null && assignment.Lock && !decision.IsAllowed)
+      {
+        _locked[assignment.Account.Id] = assignment.Account.Name;
+      }
       if (_reported.GetValueOrDefault(assignment.Account.Id) != decision.Key)
       {
         _reported[assignment.Account.Id] = decision.Key;
@@ -70,7 +96,18 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
     var timeZone = settings.FindTimeZone()
       ?? (settings.Assignments.Count == 0 ? TimeZoneInfo.Utc : throw new SettingsException("The time zone is not set yet. Use --setup."));
     _settings = settings;
-    _decisions = new(settings, timeZone, startedAt);
+    _decisions = new(settings, timeZone, startedAt, canLock: sessions is not null);
+  }
+
+  private void ReportLocking()
+  {
+    var names = string.Join(", ", _settings!.Assignments.Where(a => a.Lock).Select(a => a.Account.Name));
+    if (sessions is null || names == _reportedLocking)
+    {
+      return;
+    }
+    _reportedLocking = names;
+    log.LogInformation("{Locking}", names.Length == 0 ? "Locking is off for every account." : $"Locking is on for {names}.");
   }
 
   private void ReportSilence(DateTimeOffset now)

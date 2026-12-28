@@ -4,7 +4,7 @@ Applies a child's Google Family Link screen-time rules to a Windows PC. The PC f
 
 > **Unofficial and experimental.** Google offers no public Family Link API. This project uses the same private one as the Family Link website, which can change without notice, and using it may breach Google's terms of service. It is not affiliated with Google.
 
-**Status:** early development. It reads the rules from Family Link, keeps the last known ones while that does not work, and shows what the PC would do. It can be installed to do this in the background, but nothing locks a PC yet.
+**Status:** early development. It reads the rules from Family Link, keeps the last known ones while that does not work, and shows what the PC would do. Installed, it can also lock a Windows account, but without any warning yet, so it is not ready for a child.
 
 ---
 
@@ -23,7 +23,7 @@ FamilyLinkWindows.exe --setup    # sign in to Google, and choose which child and
 FamilyLinkWindows.exe            # read the rules every few minutes, and show what would happen
 ```
 
-It can also be installed, which adds a Windows user and two services. They **only report** in the event log what the PC would do, so this is only of use for testing, best in a virtual machine:
+It can also be installed, which adds a Windows user and two services. They report in the event log what the PC would do, and only lock an account once you switch that on in `--setup`. This is for testing, best in a virtual machine:
 
 ```powershell
 FamilyLinkWindows.exe --install      # then use --setup in a terminal with administrator rights

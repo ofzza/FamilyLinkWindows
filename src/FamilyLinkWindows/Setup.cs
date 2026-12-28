@@ -16,12 +16,14 @@ namespace FamilyLinkWindows;
 /// <param name="timeZones">Every time zone to choose from.</param>
 /// <param name="input">What the parent types.</param>
 /// <param name="output">What the parent sees.</param>
-/// <param name="status">How the installed program is doing, line by line, or <see langword="null"/> when there is none.</param>
+/// <param name="installed">The installed program, or <see langword="null"/> when this sets up what runs by hand, which locks nothing.</param>
+/// <param name="ownAccount">The security identifier of whoever runs this, who must not be locked out.</param>
 internal sealed class Setup(
   IFamilyLinkReader reader, IWindowsAccounts accounts, Action<Settings> save, bool canOpenWindow,
-  TimeProvider time, TimeZoneInfo windowsTimeZone, IReadOnlyList<TimeZoneInfo> timeZones, TextReader input, TextWriter output, Func<Settings, IReadOnlyList<string>>? status = null)
+  TimeProvider time, TimeZoneInfo windowsTimeZone, IReadOnlyList<TimeZoneInfo> timeZones, TextReader input, TextWriter output, IInstalledProgram? installed = null, string? ownAccount = null)
 {
   private const int MostTimeZones = 20;
+  private const string SuggestedTime = "24h";
 
   /// <summary>The parent has ended the input, for example with Ctrl+Z.</summary>
   private sealed class EndedException : Exception;
@@ -33,33 +35,55 @@ internal sealed class Setup(
   {
     try
     {
-      if (await FindChildrenAsync(cancellationToken) is not { } children)
+      var children = await FindChildrenAsync(cancellationToken);
+      if (children is null)
       {
-        return false;
+        // A parent must be able to allow more time, above all when the rules cannot be read.
+        if (installed is null || settings.TimeZone is null || settings.Assignments.Count == 0)
+        {
+          return false;
+        }
+        output.WriteLine();
+        output.WriteLine("Accounts cannot be added or changed until Family Link can be read. Everything else works.");
       }
       if (settings.TimeZone is null)
       {
         settings = ChooseTimeZone(settings);
       }
-      if (settings.Assignments.Count == 0)
+      if (settings.Assignments.Count == 0 && children is not null)
       {
         settings = await AddAsync(settings, children, cancellationToken);
       }
       while (true)
       {
-        List<MenuItem> choices = [new("Add a Windows account", () => AddAsync(settings, children, cancellationToken))];
+        List<MenuItem> choices = [];
+        if (children is not null)
+        {
+          choices.Add(new("Add a Windows account", () => AddAsync(settings, children, cancellationToken)));
+        }
         output.WriteLine();
         output.WriteLine(settings.Assignments.Count == 0 ? "No Windows account is set up." : "Set up:");
         foreach (var assignment in settings.Assignments)
         {
-          output.WriteLine($"  {assignment.Account.Name} follows {assignment.FollowedDevice.Name} of {assignment.Child.Name}");
-          choices.Add(new($"Change whom {assignment.Account.Name} follows", () => ChangeAsync(settings, assignment, children, cancellationToken)));
+          output.WriteLine($"  {assignment.Account.Name} follows {assignment.FollowedDevice.Name} of {assignment.Child.Name}{(installed is null ? "" : assignment.Lock ? ". Locking is on" : ". Locking is off")}");
+          if (children is not null)
+          {
+            choices.Add(new($"Change whom {assignment.Account.Name} follows", () => ChangeAsync(settings, assignment, children, cancellationToken)));
+          }
+          if (installed is not null)
+          {
+            choices.Add(new($"Switch locking {(assignment.Lock ? "off" : "on")} for {assignment.Account.Name}", () => Task.FromResult(SwitchLocking(settings, assignment))));
+          }
           choices.Add(new($"Remove {assignment.Account.Name}", () => Task.FromResult(Remove(settings, assignment))));
         }
         output.WriteLine($"  Time zone: {settings.FindTimeZone()!.DisplayName}");
-        foreach (var line in status?.Invoke(settings) ?? [])
+        foreach (var line in installed?.Describe(settings) ?? [])
         {
           output.WriteLine($"  {line}");
+        }
+        if (settings.Assignments.Count > 0 && installed?.FindGraceEnd(settings) is { } graceEnd)
+        {
+          choices.Add(new("Allow more time until the rules can be read again", () => Task.FromResult(AllowMoreTime(settings, graceEnd))));
         }
         choices.Add(new("Change the time zone", () => Task.FromResult(ChooseTimeZone(settings))));
         choices.Add(new("Sign in with another Google account", async () =>
@@ -201,7 +225,9 @@ internal sealed class Setup(
       return settings;
     }
     var assignment = new Assignment(new(account.Id, account.Name), child, device);
-    return await SaveAsync(settings with { Assignments = [.. settings.Assignments, assignment] }, assignment, cancellationToken);
+    settings = await SaveAsync(settings with { Assignments = [.. settings.Assignments, assignment] }, assignment, cancellationToken);
+    // Refusing it is only worth mentioning when somebody asks for it.
+    return installed is null || IsOwn(assignment) ? settings : SwitchLocking(settings, assignment);
   }
 
   private async Task<Settings> ChangeAsync(Settings settings, Assignment old, IReadOnlyList<Child> children, CancellationToken cancellationToken)
@@ -212,6 +238,63 @@ internal sealed class Setup(
     }
     var changed = old with { Child = child, FollowedDevice = device };
     return await SaveAsync(settings with { Assignments = [.. settings.Assignments.Select(a => a == old ? changed : a)] }, changed, cancellationToken);
+  }
+
+  private Settings SwitchLocking(Settings settings, Assignment assignment)
+  {
+    var name = assignment.Account.Name;
+    if (!assignment.Lock)
+    {
+      output.WriteLine();
+      if (IsOwn(assignment))
+      {
+        output.WriteLine($"You are using {name} yourself, so it cannot be locked. Use --setup from the account of a parent.");
+        return settings;
+      }
+      output.WriteLine($"With locking, {name} only gets to the sign-in screen when the rules do not allow using the PC. Programs stay open.");
+      output.WriteLine("There is no warning before that yet. Without locking, the event log only says what would happen.");
+      if (!installed!.IsAllowed(settings, assignment))
+      {
+        output.WriteLine($"This would lock {name} right now.");
+      }
+      if (!Confirm($"Lock {name}?", yesByDefault: false))
+      {
+        return settings;
+      }
+    }
+    var changed = settings with { Assignments = [.. settings.Assignments.Select(a => a == assignment ? a with { Lock = !a.Lock } : a)] };
+    installed!.SaveForDecider(changed);
+    return changed;
+  }
+
+  /// <param name="settings">The settings to change.</param>
+  /// <param name="end">When the grace period ends, or has ended.</param>
+  private Settings AllowMoreTime(Settings settings, DateTimeOffset end)
+  {
+    var now = time.GetUtcNow();
+    var timeZone = settings.FindTimeZone()!;
+    string Clock(DateTimeOffset moment) => DecisionText.Clock(moment, now, timeZone);
+    output.WriteLine();
+    output.WriteLine(end > now
+      ? $"The last known rules apply until {Clock(end)}. More time is added to that."
+      : $"The last known rules applied until {Clock(end)}. More time counts from now.");
+    while (true)
+    {
+      var answer = Ask($"How much more, such as 15m, 2h or 1h 30m? [{SuggestedTime}] ");
+      if (TimeInput.Parse(answer.Length == 0 ? SuggestedTime : answer) is not { } amount)
+      {
+        output.WriteLine($"Enter minutes, hours or both, up to {TimeInput.Longest.TotalHours:0} hours.");
+        continue;
+      }
+      var until = (end > now ? end : now) + amount;
+      if (!Confirm($"Let the last known rules apply until {Clock(until)}?", yesByDefault: true))
+      {
+        return settings;
+      }
+      var changed = settings with { GracePeriod = settings.GracePeriod with { ExtendedUntil = until } };
+      installed!.SaveForDecider(changed);
+      return changed;
+    }
   }
 
   private Settings Remove(Settings settings, Assignment assignment)
@@ -250,7 +333,7 @@ internal sealed class Setup(
     var timeZone = settings.FindTimeZone()!;
     var rules = new RulesTracker(settings with { Assignments = [changed] }, reader, timeZone);
     await rules.ReadAsync(now, cancellationToken);
-    var decision = new Decisions(settings, timeZone, now).Decide(rules.Known.GetValueOrDefault(changed), rules.Failures.GetValueOrDefault(changed), changed.Enforce, now);
+    var decision = new Decisions(settings, timeZone, now, canLock: installed is not null).Decide(changed, rules.Known.GetValueOrDefault(changed), rules.Failures.GetValueOrDefault(changed), now);
     output.WriteLine($"{TimeZoneInfo.ConvertTime(now, timeZone):HH:mm}  {changed.Account.Name} follows {changed.FollowedDevice.Name}: {decision.Text}");
     return settings;
   }
@@ -299,6 +382,8 @@ internal sealed class Setup(
     account.Name
     + (account.FullName is null || account.FullName == account.Name ? "" : $" ({account.FullName})")
     + (account.IsAdministrator ? ", an administrator" : "");
+
+  private bool IsOwn(Assignment assignment) => ownAccount is not null && IsSame(assignment.Account.Id, ownAccount);
 
   private static bool IsSame(string id, string other) => string.Equals(id, other, StringComparison.OrdinalIgnoreCase);
 }

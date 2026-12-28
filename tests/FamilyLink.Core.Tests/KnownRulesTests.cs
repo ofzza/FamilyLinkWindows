@@ -90,4 +90,17 @@ public sealed class KnownRulesTests
   [Fact]
   public void WithoutAGracePeriod_ItLocksAtTheFirstFailure() =>
     Assert.Equal(AccessReason.RulesTooOld, Evaluate(Read.Failed(At(20, 13), needsParent: false), At(20, 13), new(TimeSpan.Zero, TimeSpan.Zero)).Reason);
+
+  /// <summary>It never makes one shorter, and does not start or limit one.</summary>
+  [Fact]
+  public void MoreTime_OnlyDelaysTheEnd()
+  {
+    var known = Read.Failed(At(20, 13), needsParent: true);
+    var end = known.GraceEnds(Periods)!.Value;
+
+    Assert.Equal(end.AddMinutes(15), known.GraceEnds(Periods with { ExtendedUntil = end.AddMinutes(15) }));
+    Assert.Equal(end, known.GraceEnds(Periods with { ExtendedUntil = end.AddMinutes(-15) }));
+    Assert.Null(known.GraceEnds(Periods with { NeedsParent = null, ExtendedUntil = end }));
+    Assert.Null(Read.GraceEnds(Periods with { ExtendedUntil = end }));
+  }
 }

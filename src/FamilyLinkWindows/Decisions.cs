@@ -2,15 +2,17 @@ using FamilyLink.Core;
 
 namespace FamilyLinkWindows;
 
-/// <param name="Text">What the PC would do, and why.</param>
+/// <param name="Text">What the PC does, or would do, and why.</param>
 /// <param name="Key">Only changes when the decision itself does, and not with the wording, such as at midnight.</param>
-internal sealed record Decision(string Text, string Key);
+/// <param name="IsAllowed">Whether the account may be used now.</param>
+internal sealed record Decision(string Text, string Key, bool IsAllowed);
 
-/// <summary>Decides what the PC would do for each account. Used by the decider, and by <c>--setup</c> to show the same.</summary>
+/// <summary>Decides what the PC does for each account. Used by the decider, and by <c>--setup</c> to show the same.</summary>
 /// <param name="settings">Which restrictions apply, and how long old rules do.</param>
 /// <param name="timeZone">The time zone that the hours apply in.</param>
 /// <param name="startedAt">From when on the reader has time to report.</param>
-internal sealed class Decisions(Settings settings, TimeZoneInfo timeZone, DateTimeOffset startedAt)
+/// <param name="canLock">Whether accounts are really locked where a parent has switched that on, which only the installed program does.</param>
+internal sealed class Decisions(Settings settings, TimeZoneInfo timeZone, DateTimeOffset startedAt, bool canLock)
 {
   /// <summary>Any day that is long gone, so that times are always written in full.</summary>
   private static readonly DateTimeOffset LongAgo = new(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -23,23 +25,32 @@ internal sealed class Decisions(Settings settings, TimeZoneInfo timeZone, DateTi
 
   public Decision Decide(Assignment assignment, RulesReport? report, DateTimeOffset now)
   {
-    var known = report?.FindKnown(assignment);
     var failure = IsSilent(report, now) ? new(null, "The reader has not reported for too long.") : report?.FindFailure(assignment) ?? report?.General;
-    return Decide(known is null ? null : _watch.Judge(known, report?.At, now), failure, assignment.Enforce, now);
+    return Decide(assignment, FindKnown(assignment, report, now), failure, now);
   }
+
+  /// <returns>When the grace period of the account ends or has ended, or <see langword="null"/> when none runs, or it is unlimited.</returns>
+  public DateTimeOffset? FindGraceEnd(Assignment assignment, RulesReport? report, DateTimeOffset now) => FindKnown(assignment, report, now)?.GraceEnds(_periods);
+
+  private KnownRules? FindKnown(Assignment assignment, RulesReport? report, DateTimeOffset now) =>
+    report?.FindKnown(assignment) is { } known ? _watch.Judge(known, report.At, now) : null;
 
   /// <summary>Decides without a report, from rules that were just read.</summary>
-  public Decision Decide(KnownRules? known, ReadFailure? failure, Enforcement enforce, DateTimeOffset now)
+  public Decision Decide(Assignment assignment, KnownRules? known, ReadFailure? failure, DateTimeOffset now)
   {
+    var locks = canLock && assignment.Lock;
     var kind = failure is null ? "" : failure.Problem?.ToString() ?? failure.Message;
     return known is null
-      ? new($"nothing is restricted, as the rules were never read.{(failure is null ? "" : $" {failure.Advice}")}", kind)
-      : new(Describe(known, failure, enforce, now, now, failure?.Advice), Describe(known, failure, enforce, now, LongAgo, kind));
+      ? new($"nothing is restricted, as the rules were never read.{(failure is null ? "" : $" {failure.Advice}")}", kind, IsAllowed: true)
+      : Decide(known with { Rules = assignment.Enforce.Limit(known.Rules) }, failure, now, locks, kind);
   }
 
-  private string Describe(KnownRules known, ReadFailure? failure, Enforcement enforce, DateTimeOffset now, DateTimeOffset seenFrom, string? problem)
+  private Decision Decide(KnownRules known, ReadFailure? failure, DateTimeOffset now, bool locks, string kind) =>
+    new(Describe(known, failure, now, now, locks, failure?.Advice), Describe(known, failure, now, LongAgo, locks, kind), _text.IsAllowed(known, now));
+
+  private string Describe(KnownRules known, ReadFailure? failure, DateTimeOffset now, DateTimeOffset seenFrom, bool locks, string? problem)
   {
-    var text = _text.Describe(known with { Rules = enforce.Limit(known.Rules) }, now, seenFrom);
+    var text = _text.Describe(known, now, seenFrom, locks);
     // The family can fail alone, which does not matter for the rules.
     if (failure is null || known.FailingSince is null)
     {
@@ -47,7 +58,7 @@ internal sealed class Decisions(Settings settings, TimeZoneInfo timeZone, DateTi
     }
     var end = known.GraceEnds(_periods);
     var grace = end is null ? "They apply without a time limit"
-      : end > now ? $"They apply until {_text.Clock(end.Value, seenFrom)}, then it would lock"
+      : end > now ? $"They apply until {_text.Clock(end.Value, seenFrom)}, then it {(locks ? "locks" : "would lock")}"
       : "Their grace period is over";
     return $"{text}. {problem} The last known rules are from {_text.Clock(known.ReadAt, seenFrom)}. {grace}.";
   }

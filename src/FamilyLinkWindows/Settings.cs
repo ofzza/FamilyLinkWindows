@@ -45,6 +45,9 @@ internal sealed record Enforcement
 /// <param name="FollowedDevice">The child's device whose rules the PC applies.</param>
 internal sealed record Assignment(Named Account, Named Child, Named FollowedDevice)
 {
+  /// <summary>Whether the account is really locked. Otherwise, the program only reports what it would do.</summary>
+  public bool Lock { get; init; }
+
   public Enforcement Enforce { get; init; } = new();
 }
 
@@ -67,9 +70,29 @@ internal sealed record GracePeriodSettings
 
   public const int LongestReaderStart = 60;
 
-  public GracePeriods ToPeriods() => new(Hours(OfflineHours), Hours(NeedsParentHours));
+  /// <summary>A parent has allowed more time, so no grace period ends before this.</summary>
+  public DateTimeOffset? ExtendedUntil { get; init; }
+
+  public GracePeriods ToPeriods() => new(Hours(OfflineHours), Hours(NeedsParentHours)) { ExtendedUntil = ExtendedUntil };
 
   private static TimeSpan? Hours(int? hours) => hours is { } h ? TimeSpan.FromHours(h) : null;
+}
+
+/// <summary>How often the decider works. Rarely needs a change, so <c>--setup</c> does not ask about it.</summary>
+internal sealed record TimingSettings
+{
+  public const int LongestDecide = 60;
+  public const int ShortestCheck = 100;
+  public const int LongestCheck = 5000;
+
+  /// <summary>How often to look at the rules and the clock.</summary>
+  public int DecideEverySeconds { get; init; } = 5;
+
+  /// <summary>
+  /// While an account has to be locked, how often to check whether somebody has signed in again. That person sees the
+  /// desktop for about this long.
+  /// </summary>
+  public int CheckSessionsEveryMilliseconds { get; init; } = 250;
 }
 
 /// <summary>What the parent has set up, kept in a file that can also be changed by hand.</summary>
@@ -101,6 +124,8 @@ internal sealed record Settings
   public string? TimeZone { get; init; }
 
   public GracePeriodSettings GracePeriod { get; init; } = new();
+
+  public TimingSettings Timing { get; init; } = new();
 
   public IReadOnlyList<Assignment> Assignments { get; init; } = [];
 
@@ -186,6 +211,14 @@ internal sealed record Settings
     if (GracePeriod.ReaderStartMinutes is < 0 or > GracePeriodSettings.LongestReaderStart)
     {
       throw new SettingsException($"readerStartMinutes of gracePeriod has to be 0 to {GracePeriodSettings.LongestReaderStart}.");
+    }
+    if (Timing.DecideEverySeconds is < 1 or > TimingSettings.LongestDecide)
+    {
+      throw new SettingsException($"decideEverySeconds of timing has to be 1 to {TimingSettings.LongestDecide}.");
+    }
+    if (Timing.CheckSessionsEveryMilliseconds is < TimingSettings.ShortestCheck or > TimingSettings.LongestCheck)
+    {
+      throw new SettingsException($"checkSessionsEveryMilliseconds of timing has to be {TimingSettings.ShortestCheck} to {TimingSettings.LongestCheck}.");
     }
     if (Assignments.GroupBy(a => a.Account.Id, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
     {

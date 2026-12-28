@@ -9,7 +9,7 @@ using Ofzza.SelfManagedService;
 
 namespace FamilyLinkWindows;
 
-/// <summary>Puts the program together from its two services, which work in the same way when they run by hand.</summary>
+/// <summary>Puts the program together from its two services, which work in the same way when they run by hand, except that nothing is locked then.</summary>
 [SupportedOSPlatform("windows")]
 internal static class ProgramSetup
 {
@@ -82,8 +82,8 @@ internal static class ProgramSetup
         new()
         {
           Name = Decider,
-          Description = "Decides from the rules what this PC does. It locks nothing yet.",
-          // Only such a service will be able to lock the session of another user.
+          Description = "Locks Windows accounts when the rules say so, where a parent has switched that on.",
+          // Only such a service can lock the session of another user.
           Account = ServiceAccount.FullRights,
           AllowRunningNextToService = runsNextToService,
           Configure = (builder, service) => configure(Decider, builder, service),
@@ -101,7 +101,7 @@ internal static class ProgramSetup
       builder.Logging.AddFilter<EventLogLoggerProvider>("FamilyLinkWindows", LogLevel.Information);
       builder.Services.AddSingleton<IHostedService>(services => name == Reader
         ? new ReaderService(() => DataDirectory.Open(service.WorkingDirectory, service.SharedDirectory), services.GetRequiredService<ILogger<ReaderService>>())
-        : new DeciderService(DataDirectory.OfReader(service.WorkingDirectory, service.SharedDirectory), services.GetRequiredService<ILogger<DeciderService>>()));
+        : new DeciderService(DataDirectory.OfReader(service.WorkingDirectory, service.SharedDirectory), services.GetRequiredService<ILogger<DeciderService>>(), new WindowsSessions()));
       return;
     }
     // The library has already checked --service.
@@ -175,12 +175,12 @@ internal static class ProgramSetup
     }
   }
 
-  private sealed class DeciderService(DataDirectory data, ILogger log) : BackgroundService
+  private sealed class DeciderService(DataDirectory data, ILogger log, IWindowsSessions? sessions = null) : BackgroundService
   {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-      log.LogInformation("The decider has started. It only reports what this PC would do, and locks nothing.");
-      await new DeciderLoop(data, log, TimeProvider.System.GetUtcNow()).RunAsync(TimeProvider.System, stoppingToken);
+      log.LogInformation("The decider has started.{Mode}", sessions is null ? " It only reports what this PC would do, and locks nothing." : "");
+      await new DeciderLoop(data, log, TimeProvider.System.GetUtcNow(), sessions is null ? null : new(sessions, log)).RunAsync(TimeProvider.System, stoppingToken);
     }
   }
 }

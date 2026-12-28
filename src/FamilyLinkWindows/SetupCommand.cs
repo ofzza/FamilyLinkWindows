@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
+using System.Security.Principal;
 using FamilyLink.Reader;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -47,16 +48,20 @@ internal static class SetupCommand
     var service = new WindowsReaderService(() => Settings.Load(data.SettingsFile).Browser, data);
     await using var reader = new InstalledReader(data, service, new WindowsReaderUser(), TimeProvider.System);
     Console.WriteLine("This sets up the installed program.");
-    reader.EnsureRunning();
-    return await AskAsync(settings, reader, reader.Save, reader.Describe);
+    if (reader.EnsureRunning() is { } problem)
+    {
+      Console.WriteLine(problem);
+    }
+    return await AskAsync(settings, reader, reader.Save, reader);
   }
 
-  private static async Task<bool> AskAsync(Settings settings, IFamilyLinkReader reader, Action<Settings> save, Func<Settings, IReadOnlyList<string>>? status = null)
+  private static async Task<bool> AskAsync(Settings settings, IFamilyLinkReader reader, Action<Settings> save, IInstalledProgram? installed = null)
   {
     // Windows shows nothing of what runs in session 0, which is also where SSH puts its commands.
     using var process = Process.GetCurrentProcess();
+    using var user = WindowsIdentity.GetCurrent();
     var setup = new Setup(reader, new WindowsAccounts(), save, process.SessionId != 0,
-      TimeProvider.System, TimeZoneInfo.Local, TimeZoneInfo.GetSystemTimeZones(), Console.In, Console.Out, status);
+      TimeProvider.System, TimeZoneInfo.Local, TimeZoneInfo.GetSystemTimeZones(), Console.In, Console.Out, installed, user.User?.Value);
     return await setup.RunAsync(settings, CancellationToken.None);
   }
 
