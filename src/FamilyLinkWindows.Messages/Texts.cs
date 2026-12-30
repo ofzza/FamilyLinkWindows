@@ -29,6 +29,31 @@ public static class Texts
     _ => null,
   };
 
+  /// <summary>
+  /// How much bonus time and how much of the daily limit is left, or <see langword="null"/> without either. It can be more
+  /// than until the next lock.
+  /// </summary>
+  public static string? Left(ChildState state, DateTimeOffset now)
+  {
+    var today = state.MinutesLeft is { } minutes ? $"{Duration(minutes)} left today" : null;
+    if (state.BonusEnds - now is not { } bonus || bonus <= TimeSpan.Zero)
+    {
+      return today;
+    }
+    return $"{Duration((int)Math.Ceiling(bonus.TotalMinutes))} of bonus time left" + (state.MinutesLeft > 0 ? $", then {today}" : "");
+  }
+
+  private static string Duration(int minutes)
+  {
+    static string Amount(int number, string unit) => $"{number} {unit}{(number == 1 ? "" : "s")}";
+    var (hours, rest) = Math.DivRem(minutes, 60);
+    return hours == 0 ? Amount(rest, "minute") : rest == 0 ? Amount(hours, "hour") : $"{Amount(hours, "hour")} {Amount(rest, "minute")}";
+  }
+
+  /// <summary>For the tray icon, which only has room for the most important.</summary>
+  public static string Short(ChildState state, DateTimeOffset now) => string.Join('\n',
+    new[] { Headline(state, now), state.FailingSince is null ? null : "The screen time rules cannot be read", Left(state, now) }.OfType<string>());
+
   /// <summary>That a parent is needed, or <see langword="null"/> when nothing is wrong.</summary>
   public static string? Problem(ChildState state, DateTimeOffset now) => state.FailingSince is null ? null
     : "The screen time rules cannot be read. Please get a parent."
@@ -50,6 +75,7 @@ public static class Texts
     LockReason.Parent => "a parent has locked it",
     LockReason.Bedtime => "it is bedtime",
     LockReason.SchoolTime => "it is school time",
+    LockReason.DailyLimit => "the time for today is used up",
     _ => "the screen time rules could not be read for too long",
   };
 
@@ -59,7 +85,8 @@ public static class Texts
   private static string Clock(DateTimeOffset at, DateTimeOffset now) =>
     at.ToString(IsSoon(at, now) ? "HH:mm" : Days(at, now) < 7 ? "dddd HH:mm" : "d MMMM HH:mm", Language);
 
-  private static bool IsSoon(DateTimeOffset at, DateTimeOffset now) => Days(at, now) is var days && (days <= 0 || days == 1 && at.Hour < 12);
+  private static bool IsSoon(DateTimeOffset at, DateTimeOffset now) =>
+    Days(at, now) is var days && (days <= 0 || days == 1 && at.Hour < 12 && at - now < TimeSpan.FromHours(18));
 
   private static int Days(DateTimeOffset at, DateTimeOffset now) => (at.Date - now.ToOffset(at.Offset).Date).Days;
 

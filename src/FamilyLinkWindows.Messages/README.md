@@ -2,8 +2,8 @@
 
 What the decider tells the [child's app](../FamilyLinkWindows.ChildApp/README.md), and what the app says from that. Both programs use it. It needs no Windows, so everything in it is tested on every system.
 
-- **`ChildState`** is the only message: whether the PC can be used, when it locks and why, and since when the rules cannot be read. It is one line of JSON. It holds no names or ids of children, devices or accounts, and all times are in the time zone of the rules.
-- **`Warnings`** decides when a notification is due. Unless the settings say otherwise, the child is warned 15, 5 and 1 minutes before a lock. Whoever signs in later than that is told at once, and when the end moves, it starts over. While the rules cannot be read, the child is asked to get a parent after 30 minutes, and then every hour.
+- **`ChildState`** is the only message: whether the PC can be used, when it locks and why, how much time is left today, when bonus time ends, and since when the rules cannot be read. It is one line of JSON. It holds no names or ids of children, devices or accounts, and all times are in the time zone of the rules.
+- **`Warnings`** decides when a notification is due. Unless the settings say otherwise, the child is warned 15, 5 and 1 minutes before a lock. Whoever signs in later than that is told at once, and when there is more time or less, it starts over. With a daily limit, the end also moves whenever nobody uses the PC. That is not worth another warning. While the rules cannot be read, the child is asked to get a parent after 30 minutes, and then every hour.
 - **`Texts`** holds everything that the child can read, in English. Another language would be added there.
 
 ## Layout

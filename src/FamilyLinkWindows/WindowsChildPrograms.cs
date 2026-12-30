@@ -30,12 +30,12 @@ internal sealed class WindowsChildPrograms : IChildPrograms
     }
   }
 
-  public IChildApp Start(int session, string account)
+  public IChildApp Start(int session, string account, bool isNew)
   {
     var pipe = new ChildPipe(account);
     try
     {
-      return new ChildApp(Start(session, account, $"--pipe {pipe.Name}"), pipe);
+      return new ChildApp(Start(session, account, $"--pipe {pipe.Name}{(isNew ? " --welcome" : "")}"), pipe);
     }
     catch
     {

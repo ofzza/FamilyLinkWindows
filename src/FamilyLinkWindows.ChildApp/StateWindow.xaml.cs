@@ -17,6 +17,7 @@ internal sealed partial class StateWindow : Window
   {
     Set(Headline, Texts.Headline(state, now));
     Set(Details, Texts.Details(state));
+    Set(TimeLeft, Texts.Left(state, now));
     Set(Problem, Texts.Problem(state, now));
   }
 

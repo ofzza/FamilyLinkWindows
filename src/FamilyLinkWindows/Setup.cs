@@ -348,7 +348,10 @@ internal sealed class Setup(
     var timeZone = settings.FindTimeZone()!;
     var rules = new RulesTracker(settings with { Assignments = [changed] }, reader, timeZone);
     await rules.ReadAsync(now, cancellationToken);
-    var decision = new Decisions(settings, timeZone, now, canLock: installed is not null).Decide(changed, rules.Known.GetValueOrDefault(changed), rules.Failures.GetValueOrDefault(changed), now);
+    var known = rules.Known.GetValueOrDefault(changed);
+    var decisions = new Decisions(settings, timeZone, now, canLock: installed is not null);
+    var decision = decisions.Decide(changed, known, rules.Failures.GetValueOrDefault(changed), now,
+      known is null ? null : installed?.FindUsage(changed, decisions.FindLimit(changed, known, now).Day));
     output.WriteLine($"{TimeZoneInfo.ConvertTime(now, timeZone):HH:mm}  {changed.Account.Name} follows {changed.FollowedDevice.Name}: {decision.Text}");
     return settings;
   }

@@ -56,11 +56,11 @@ internal static class Answers
     """)!;
 
   /// <summary>A phone and a tablet, with what a parent last did to the phone and its daily limit today.</summary>
-  public static JsonNode Applied(JsonNode? phoneAction = null, int phoneLimit = 120) => new JsonArray(null, new JsonArray(
-    Device(Phone, phoneAction, phoneLimit),
+  public static JsonNode Applied(JsonNode? phoneAction = null, int phoneLimit = 120, DateTimeOffset? limitChanged = null) => new JsonArray(null, new JsonArray(
+    Device(Phone, phoneAction, phoneLimit, limitChanged),
     Device(Tablet, null, 120)));
 
-  private static JsonArray Device(string id, JsonNode? action, int limit)
+  private static JsonArray Device(string id, JsonNode? action, int limit, DateTimeOffset? limitChanged = null)
   {
     var device = new JsonArray();
     for (var i = 0; i < 34; i++)
@@ -70,7 +70,7 @@ internal static class Answers
     device[0] = action;
     // The hours of bedtime have the same key as the daily limit, but are longer.
     device[3] = JsonNode.Parse($"""["CAEQBQ", 5, 2, [22], [8, 30], "1790000000000", "1790000000000", "{Bedtime}"]""");
-    device[5] = JsonNode.Parse($"""["CAEQBQ", 5, 2, {limit}, "1790000000000", "1790000000000"]""");
+    device[5] = JsonNode.Parse($"""["CAEQBQ", 5, 2, {limit}, "1790000000000", "{(limitChanged is { } at ? Moment(at) : "1790000000000")}"]""");
     device[15] = JsonNode.Parse("""["CAEQBQ", 5, 2, 999, "1790000000000", "1790000000000"]""");
     device[20] = "3600000";
     device[25] = id;
@@ -90,6 +90,10 @@ internal static class Answers
   /// <summary>A change to the bedtime or school time of one day.</summary>
   public static JsonNode Change(DateTimeOffset at, string change, int type = 9) => JsonNode.Parse(
     $"""["44444444-4444-4444-8444-444444444444", "{Moment(at)}", {type}, "", "", null, null, null, "1", null, null, null, {change}]""")!;
+
+  /// <summary>Another daily limit for one day, or none when it is not on. The keys end with the weekday, from Monday on.</summary>
+  public static JsonNode LimitChange(DateTimeOffset at, int minutes, bool on = true, string device = Phone, string key = "CAEQBQ") => JsonNode.Parse(
+    $"""["66666666-6666-4666-8666-666666666666", "{Moment(at)}", 8, "{device}", "", null, null, null, "1", null, null, [{(on ? 2 : 1)}, {minutes}, "{key}"]]""")!;
 
   public static IReadOnlyDictionary<string, ScreenTimeRules> Read(JsonNode weekly, JsonNode? applied = null, DateTimeOffset? now = null) =>
     TimeLimits.Read(Part(weekly, "timeLimit"), Part(applied ?? Applied(), "appliedTimeLimits"), now ?? Now, Zagreb);

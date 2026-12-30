@@ -30,6 +30,9 @@ internal sealed class DataDirectory : IDisposable
 
   public string LastRulesFile => Path.Combine(_path, "last-rules.json");
 
+  /// <summary>What the decider has to remember, such as the used time.</summary>
+  public string DeciderFile => Path.Combine(_path, "decider.json");
+
   /// <summary>Who is in the family, for <c>--setup</c>, as only the reader can open the sign-in.</summary>
   public string FamilyFile => Path.Combine(_path, "family.json");
 

@@ -133,7 +133,7 @@ public sealed class DeciderTests : IDisposable
       return Assert.Single(await Run(At(18), At(18)))["18:00 kid: ".Length..];
     }
 
-    Assert.Equal("would lock: locked by a parent, until a parent unlocks it. Daily limit of 60 minutes, which is not applied yet.", await With(new()));
+    Assert.Equal("would lock: locked by a parent, until a parent unlocks it. Daily limit of 60 minutes, which only the installed program applies.", await With(new()));
     Assert.Equal("allowed until 21:30, then bedtime until 07:00.", await With(new() { ParentLock = false, DailyLimit = false }));
     Assert.Equal("allowed, and nothing is planned.", await With(new() { ParentLock = false, DailyLimit = false, Bedtime = false }));
     Assert.Equal("would lock: school time until 20:00.", await With(new() { ParentLock = false, DailyLimit = false, SchoolTime = true }));

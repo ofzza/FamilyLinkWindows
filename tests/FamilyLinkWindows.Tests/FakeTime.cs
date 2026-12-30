@@ -8,6 +8,8 @@ internal sealed class FakeTime(DateTimeOffset now, DateTimeOffset end, Cancellat
   private DateTimeOffset _now = now;
 
   public override DateTimeOffset GetUtcNow() => _now;
+  public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+  public override long GetTimestamp() => _now.UtcTicks;
 
   public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
   {

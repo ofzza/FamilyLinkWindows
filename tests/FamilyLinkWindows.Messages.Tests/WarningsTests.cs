@@ -64,6 +64,36 @@ public sealed class WarningsTests
     Assert.Equal(["21:15:00", "21:18:00", "21:25:00", "21:29:00"], shown.Select(t => t[..8]));
   }
 
+  /// <summary>
+  /// The time for today runs out while the PC is used, so the end moves with every break. The decider tells it every few
+  /// seconds.
+  /// </summary>
+  [Fact]
+  public void ABreak_DoesNotRepeatAWarning()
+  {
+    // Nobody uses the PC from 18:02 to 18:12, and for half a minute at 18:25.
+    static DateTimeOffset End(DateTimeOffset now)
+    {
+      var told = new DateTimeOffset(now.Ticks - now.Ticks % (5 * TimeSpan.TicksPerSecond), now.Offset);
+      TimeSpan Break(DateTimeOffset from, TimeSpan longest) => told <= from ? TimeSpan.Zero : told - from < longest ? told - from : longest;
+      return At(18, 16) + Break(At(18, 2), TimeSpan.FromMinutes(10)) + Break(At(18, 25), TimeSpan.FromSeconds(30));
+    }
+
+    var shown = Run(At(18), At(18, 26, 29), now => Until(End(now), LockReason.DailyLimit));
+
+    Assert.Equal(["18:01:00", "18:21:00", "18:25:00"], shown.Select(t => t[..8]));
+    Assert.Equal("18:01:00 This PC locks in 15 minutes, at 18:16: the time for today is used up.", shown[0]);
+  }
+
+  /// <summary>A parent raises the limit, and later lowers it.</summary>
+  [Fact]
+  public void MoreTimeOrLess_StartsTheWarningsOver()
+  {
+    var shown = Run(At(18), At(18, 40), now => Until(now < At(18, 6) ? At(18, 10) : now < At(18, 30) ? At(18, 50) : At(18, 41), LockReason.DailyLimit));
+
+    Assert.Equal(["18:00:00", "18:05:00", "18:30:00", "18:36:00", "18:40:00"], shown.Select(t => t[..8]));
+  }
+
   /// <summary>In any order, as a parent writes them.</summary>
   [Fact]
   public void AParent_CanChooseOtherTimes()

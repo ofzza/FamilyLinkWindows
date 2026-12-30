@@ -34,16 +34,26 @@ When the rules do not allow using the PC, the decider disconnects the session of
 - **The sound is muted first**, as programs go on playing. That is done once, when the lock begins, and covers every sound output that is connected then, for everybody who uses the PC. The program never switches it on again, but Windows can, for example when a remote session connects to a new sound output. An account that is locked in the background, while somebody else uses the PC, is not muted.
 - **Nothing stays locked by itself.** When the decider is stopped or removed, everybody can sign in again.
 - **Whoever runs `--setup` cannot switch it on for their own account**, so that the only administrator of a PC is never locked out. Two administrators can still lock each other. Windows' safe mode is the way out, as the program does not run there.
-- **The daily limit** does not lock yet.
+
+### The daily limit
+
+The decider counts how long each account is in use, and locks it when the daily limit of the followed device is used up. It opens again when the next day begins, at the hour that Family Link names, or when a parent raises the limit for today, gives bonus time or unlocks the device.
+
+- **The time counts while the desktop is shown.** The lock screen, another account on the screen and standby do not count, and neither does bonus time. For now, a PC that is left alone without being locked still counts.
+- **It also counts without a limit.** When a parent sets one during the day, the time before counts too, as on the device.
+- **The time on the PC is separate** from the time on the device, and each Windows account has its own, also when several follow the same device.
+- **A device that nobody uses can be followed too,** for example to give several children the same rules. Family Link does not seem to offer bonus time for it, as its own time never runs out. Raise its limit for today instead.
+- **An update, a restart or another sign-in to Google** give no time back. Only `--uninstall` forgets the used time.
+- **`--setup`** and the event log say how much is used, such as "45 of 120 minutes".
 
 ## The child's app
 
-While a Windows account can be locked, the decider runs [the child's app](../FamilyLinkWindows.ChildApp/README.md) in its session. An icon next to the clock says how long the PC can be used, and a click on it says why it locks then. Notifications warn 15, 5 and 1 minutes before. A lock that nobody could foresee, such as one by a parent, comes at once and without a warning. These times, and those for a parent below, can be changed in the [settings](#settings).
+While a Windows account can be locked, the decider runs [the child's app](../FamilyLinkWindows.ChildApp/README.md) in its session. An icon next to the clock says how long the PC can be used, and how much of the daily limit and of bonus time is left, and a click on it says why it locks then. Notifications warn 15, 5 and 1 minutes before. A lock that nobody could foresee, such as one by a parent, comes at once and without a warning. These times, and those for a parent below, can be changed in the [settings](#settings).
 
 - **Sign in to the child's account once after switching locking on.** Windows asks there whether the app may send urgent notifications. Without that, the warnings do not show up during a full-screen game. The child can change the answer later.
 - **When the child ends the app**, it comes back after 2 seconds. When it keeps ending, it is only tried once a minute, and the event log says so. Locking does not depend on it.
 - **While the rules cannot be read**, it asks the child to get a parent, after 30 minutes and then every hour. When the grace period is unlimited, only its window says so.
-- **It learns nothing about the family.** The decider only tells it when and why the PC locks, through a connection that only this account can read.
+- **It learns nothing about the family.** The decider only tells it when and why the PC locks, and how much time is left today, through a connection that only this account can read.
 
 ## When the rules cannot be read
 
@@ -61,10 +71,10 @@ Rules that were never read restrict nothing.
 
 ## Settings
 
-|                                               | By hand                            | Installed                                 |
-| --------------------------------------------- | ---------------------------------- | ----------------------------------------- |
-| `settings.json`                               | `%LOCALAPPDATA%\FamilyLinkWindows` | `C:\ProgramData\FamilyLinkWindows\shared` |
-| The sign-in, `last-rules.json`, `family.json` | the same                           | `C:\ProgramData\FamilyLinkWindows\main`   |
+|                                                               | By hand                            | Installed                                 |
+| ------------------------------------------------------------- | ---------------------------------- | ----------------------------------------- |
+| `settings.json`                                               | `%LOCALAPPDATA%\FamilyLinkWindows` | `C:\ProgramData\FamilyLinkWindows\shared` |
+| The sign-in, `last-rules.json`, `family.json`, `decider.json` | the same                           | `C:\ProgramData\FamilyLinkWindows\main`   |
 
 Other standard accounts of the PC cannot read either place, and the second one needs administrator rights. **Do not share them:** `browser-edge` or `browser-chrome` holds the Google sign-in. To remove what was used by hand, delete its directory.
 
@@ -81,9 +91,9 @@ Other standard accounts of the PC cannot read either place, and the second one n
 | `lock`             | In an assignment: whether the account is really locked. Off, and only used by the installed program                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `enforce`          | In an assignment: which restrictions apply. `parentLock`, `bedtime` and `dailyLimit` are on, and `schoolTime` is off                                                                                                                                                                                                                                                                                                                                                                                                         |
 
-`last-rules.json` holds the last known rules, and `family.json` the children with their addresses and devices, for `--setup`. Neither is meant to be changed by hand. A file that cannot be used is replaced at the next read. The reader notes every attempt to read in `last-rules.json`, also a failed one, so that the decider can tell when it has stopped.
+`last-rules.json` holds the last known rules, and `family.json` the children with their addresses and devices, for `--setup`. Neither is meant to be changed by hand. A file that cannot be used is replaced at the next read. The reader notes every attempt to read in `last-rules.json`, also a failed one, so that the decider can tell when it has stopped. `decider.json` holds the used time of each account, and whether the child's app has run there before. The decider saves it every minute, and counts from zero when it cannot be used. By hand, nothing is counted, and the daily limit is only shown.
 
-The daily limit is only shown for now, as the program does not count the time on the PC yet. Accounts of a domain or a company are not offered.
+Accounts of a domain or a company are not offered.
 
 ## Layout
 
@@ -106,6 +116,7 @@ The daily limit is only shown for now, as the program does not count the time on
 | `WindowsReaderService.cs` | Starts and stops the service, and opens the window to sign in                     |
 | `DeciderLoop.cs`          | The work of the decider, and what it reports                                      |
 | `Decisions.cs`            | Decides for one account, from the rules and the last report                       |
+| `UsedTime.cs`             | Counts the time on the PC, and keeps it in a file                                 |
 | `SessionLock.cs`          | Keeps accounts out of their sessions                                              |
 | `WindowsSessions.cs`      | Lists and disconnects the sessions of Windows                                     |
 | `ChildApps.cs`            | Keeps the child's app running, and tells it what applies                          |

@@ -17,6 +17,7 @@ public sealed class RealInstallationTests
   private static readonly string Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "FamilyLinkWindows");
   private static readonly string ChildApp = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "FamilyLinkWindows", ChildAppNames.Folder, ChildAppNames.FileName);
   private static readonly string LastRulesFile = Path.Combine(Data, "main", "last-rules.json");
+  private static readonly DeciderFile Decider = new(Path.Combine(Data, "main", "decider.json"));
   private readonly WindowsReaderUser _user = new();
 
   public static bool Enabled => OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true";
@@ -102,6 +103,8 @@ public sealed class RealInstallationTests
       new LastRules(LastRulesFile).Save(
         new Dictionary<Assignment, KnownRules> { [assignment] = new(new() { Action = new ParentAction.Lock() }, start) },
         new(start, null, new Dictionary<Assignment, ReadFailure>()));
+      var used = new AccountMemory("S-1-5-21-1-1-1-1002", new(2026, 12, 25), 1234, null, true);
+      Decider.Save([used]);
       // An update leaves stopped services stopped.
       await Run("FamilyLinkWindows.reader", 0, "--start");
       await Run("Updated FamilyLinkWindows.decider", 0, "--install");
@@ -117,6 +120,10 @@ public sealed class RealInstallationTests
       Assert.DoesNotContain("test-child", await Events(), StringComparison.Ordinal);
       Assert.DoesNotContain("test-device", await Events(), StringComparison.Ordinal);
       await WaitForRead(start);
+      // The used time survives an update. The decider saves it when it stops, with the accounts that it has decided for.
+      await Run("FamilyLinkWindows.reader", 0, "--stop");
+      Assert.Contains(used, Decider.Read());
+      Assert.Contains(Decider.Read(), a => a.AccountId == assignment.Account.Id);
 
       await Run("The Google sign-in is deleted.", 0, "--uninstall");
       Assert.False(WindowsReaderService.IsInstalled);

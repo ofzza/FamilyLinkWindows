@@ -3,15 +3,14 @@ using System.IO.Pipes;
 using System.Windows;
 using System.Windows.Threading;
 using FamilyLinkWindows.Messages;
-using Microsoft.Win32;
 
 namespace FamilyLinkWindows.ChildApp;
 
 /// <summary>Shows what the decider sends, and warns before a lock. Ends with the connection, so that an update can replace it.</summary>
 /// <param name="pipe">The name of the connection.</param>
-internal sealed class App(string pipe) : Application
+/// <param name="isNew">Whether it runs in this account for the first time. Windows then asks about urgent notifications, while a parent may still be there.</param>
+internal sealed class App(string pipe, bool isNew) : Application
 {
-  private const string OwnKey = @"HKEY_CURRENT_USER\Software\FamilyLinkWindows";
   private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(30);
 
   private readonly Warnings _warnings = new();
@@ -24,7 +23,7 @@ internal sealed class App(string pipe) : Application
   {
     var now = DateTimeOffset.Now;
     var state = new ChildState(true, now.AddMinutes(5), LockReason.Bedtime, now, now.AddHours(1));
-    var app = new App("") { ThemeMode = Theme };
+    var app = new App("", isNew: false) { ThemeMode = Theme };
     app._icon.Show(state, now);
     app._icon.Dispose();
     var window = new StateWindow();
@@ -69,9 +68,9 @@ internal sealed class App(string pipe) : Application
       {
         var isFirst = _state is null;
         _state = ChildState.Parse(line);
-        if (isFirst)
+        if (isFirst && isNew)
         {
-          Greet();
+          Notifications.Show(Texts.First, "first");
         }
         Refresh();
       }
@@ -84,17 +83,6 @@ internal sealed class App(string pipe) : Application
     {
       // After any other problem too, as it would go on showing an old state.
       Shutdown();
-    }
-  }
-
-  /// <summary>Once in each account, so that Windows asks about urgent notifications while a parent may be there.</summary>
-  private static void Greet()
-  {
-    const string name = "FirstNotificationShown";
-    if (Registry.GetValue(OwnKey, name, null) is null)
-    {
-      Notifications.Show(Texts.First, "first");
-      Registry.SetValue(OwnKey, name, 1);
     }
   }
 

@@ -35,7 +35,7 @@ internal sealed class TrayIcon : IDisposable
   {
     var soon = TimeSpan.FromMinutes(state.Times.BeforeLock.DefaultIfEmpty(0).Max());
     _icon.Icon = !state.IsAllowed || state.FailingSince is not null || state.LocksAt - now <= soon ? _attention : _normal;
-    var text = Texts.Headline(state, now);
+    var text = Texts.Short(state, now);
     _icon.Text = text.Length > LongestText ? text[..LongestText] : text;
     _icon.Visible = true;
   }

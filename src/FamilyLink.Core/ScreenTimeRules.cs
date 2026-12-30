@@ -45,8 +45,8 @@ public sealed record ScreenTimeRules
   /// <summary>Minutes per weekday; a day that is missing has no limit.</summary>
   public IReadOnlyDictionary<DayOfWeek, int> DailyLimits { get; init; } = new Dictionary<DayOfWeek, int>();
 
-  /// <summary>Limits that replace the weekly one on a single date.</summary>
-  public IReadOnlyDictionary<DateOnly, int> DailyLimitChanges { get; init; } = new Dictionary<DateOnly, int>();
+  /// <summary>Limits that replace the weekly one on a single date. <see langword="null"/> is no limit on that date.</summary>
+  public IReadOnlyDictionary<DateOnly, int?> DailyLimitChanges { get; init; } = new Dictionary<DateOnly, int?>();
 
   /// <summary>When used time starts again from zero, and so when one limit day ends and the next begins.</summary>
   public TimeOnly LimitResetsAt { get; init; } = TimeOnly.MinValue;

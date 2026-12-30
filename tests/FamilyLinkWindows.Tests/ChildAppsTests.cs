@@ -51,6 +51,28 @@ public sealed class ChildAppsTests
     Assert.Equal([Free, _state], _programs.Apps[0].Sent);
   }
 
+  /// <summary>Windows asks about urgent notifications then, while a parent may still be there.</summary>
+  [Fact]
+  public void TheFirstNotification_IsShownOnceInAnAccount_AlsoAfterARestart()
+  {
+    var path = Path.Combine(Directory.CreateTempSubdirectory("FamilyLinkWindowsTests-").FullName, "decider.json");
+    try
+    {
+      for (var start = 0; start < 2; start++)
+      {
+        using var apps = new ChildApps(_sessions, _programs, _log, new(_sessions, new(path), _log));
+        _sessions.InUse[1] = Kid;
+        apps.Keep(new Dictionary<string, (string, ChildState)>(StringComparer.OrdinalIgnoreCase) { [Kid] = ("kid", _state) }, At(18 + start));
+      }
+    }
+    finally
+    {
+      Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
+    }
+
+    Assert.Equal([true, false], _programs.Apps.Select(a => a.IsNew));
+  }
+
   /// <summary>Also in a session that is locked, as the child comes back to it.</summary>
   [Fact]
   public void AnAppThatWasEnded_ComesBack_AndIsToldEverythingAgain()
@@ -229,8 +251,9 @@ public sealed class ChildAppsTests
 /// <summary>Stands in for the programs in the session of a child.</summary>
 internal sealed class FakePrograms : IChildPrograms
 {
-  internal sealed class App(int session) : IChildApp
+  internal sealed class App(int session, bool isNew) : IChildApp
   {
+    public bool IsNew => isNew;
     public int Session => session;
     public List<ChildState> Sent { get; } = [];
     public bool HasEnded { get; set; }
@@ -248,14 +271,14 @@ internal sealed class FakePrograms : IChildPrograms
   public bool CanMute { get; set; } = true;
   public Action OnMute { get; set; } = () => { };
 
-  public IChildApp Start(int session, string account)
+  public IChildApp Start(int session, string account, bool isNew)
   {
     Starts++;
     if (Fails is not null)
     {
       throw Fails;
     }
-    Apps.Add(new(session));
+    Apps.Add(new(session, isNew));
     return Apps[^1];
   }
 

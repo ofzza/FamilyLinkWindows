@@ -34,7 +34,7 @@ internal sealed record Enforcement
       // A change for one day can switch a schedule on by itself.
       ScheduleChanges = [.. rules.ScheduleChanges.Where(c => Applies(c.Kind))],
       DailyLimits = DailyLimit ? rules.DailyLimits : new Dictionary<DayOfWeek, int>(),
-      DailyLimitChanges = DailyLimit ? rules.DailyLimitChanges : new Dictionary<DateOnly, int>(),
+      DailyLimitChanges = DailyLimit ? rules.DailyLimitChanges : new Dictionary<DateOnly, int?>(),
       Action = rules.Action is ParentAction.Lock && !ParentLock ? null : rules.Action,
     };
   }

@@ -28,7 +28,16 @@ public sealed class ScreenTimePolicy(TimeZoneInfo timeZone)
   public TimeSpan? DailyLimit(ScreenTimeRules rules, DateTimeOffset now) => LimitOn(rules, LimitDay(rules, now));
 
   /// <summary>
-  /// The same for rules that may be old: they apply until their grace period ends, and then nothing is allowed until
+  /// How much of the daily limit is left, or <see langword="null"/> when there is none, or a parent has lifted it after it
+  /// was reached.
+  /// </summary>
+  public TimeSpan? TimeLeft(ScreenTimeRules rules, ScreenTimeUsage usage, DateTimeOffset now) =>
+    DailyLimit(rules, now) is not { } limit || usage.LimitReachedAt <= (rules.Action as ParentAction.Unlock)?.At ? null
+    : usage.Used < limit ? limit - usage.Used
+    : TimeSpan.Zero;
+
+  /// <summary>
+  /// Decides for rules that may be old: they apply until their grace period ends, and then nothing is allowed until
   /// they can be read again.
   /// </summary>
   public AccessDecision Evaluate(KnownRules known, GracePeriods periods, ScreenTimeUsage usage, DateTimeOffset now)
@@ -71,18 +80,18 @@ public sealed class ScreenTimePolicy(TimeZoneInfo timeZone)
       return new(false, running.Kind == ScheduleKind.Bedtime ? AccessReason.Bedtime : AccessReason.SchoolTime, running.End);
     }
 
-    DateTimeOffset? limitEnds = null;
     var limitDay = LimitDay(rules, now);
-    if (LimitOn(rules, limitDay) is { } limit && !(usage.LimitReachedAt <= unlockedAt))
+    var reset = Instant(limitDay.AddDays(1), rules.LimitResetsAt);
+    // Without any time on the next day, it locks as soon as that begins.
+    DateTimeOffset? limitEnds = LimitOn(rules, limitDay.AddDays(1)) == TimeSpan.Zero ? reset : null;
+    if (TimeLeft(rules, usage, now) is { } remaining)
     {
-      var reset = Instant(limitDay.AddDays(1), rules.LimitResetsAt);
-      var remaining = limit - usage.Used;
       if (remaining <= TimeSpan.Zero)
       {
         return new(false, AccessReason.DailyLimitReached, reset);
       }
       // Time left beyond the reset never runs out today.
-      limitEnds = now + remaining < reset ? now + remaining : null;
+      limitEnds = now + remaining < reset ? now + remaining : limitEnds;
     }
 
     DateTimeOffset? nextWindow = schedule.Count > 0 ? schedule.Min(o => o.Start) : null;
@@ -91,7 +100,7 @@ public sealed class ScreenTimePolicy(TimeZoneInfo timeZone)
   }
 
   private static TimeSpan? LimitOn(ScreenTimeRules rules, DateOnly date) =>
-    rules.DailyLimitChanges.TryGetValue(date, out var changed) ? TimeSpan.FromMinutes(changed)
+    rules.DailyLimitChanges.TryGetValue(date, out var changed) ? changed is { } minutes ? TimeSpan.FromMinutes(minutes) : null
     : rules.DailyLimits.TryGetValue(date.DayOfWeek, out var weekly) ? TimeSpan.FromMinutes(weekly)
     : null;
 

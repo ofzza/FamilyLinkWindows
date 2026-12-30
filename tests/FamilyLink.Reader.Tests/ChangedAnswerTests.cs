@@ -13,9 +13,10 @@ public sealed class ChangedAnswerTests
 {
   private static JsonNode FullWeekly() => Weekly(
     Change(At(25, 16), """[2, [21], [8, 30], "CAEQBQ"]"""),
-    Change(At(25, 17), $"""[1, [7, 20], [15], null, [5, "{SchoolTime}"]]"""));
+    Change(At(25, 17), $"""[1, [7, 20], [15], null, [5, "{SchoolTime}"]]"""),
+    LimitChange(At(25, 15), 30));
 
-  private static JsonNode FullApplied() => Applied(AndroidBonus(At(25, 17), 45), phoneLimit: 30);
+  private static JsonNode FullApplied() => Applied(AndroidBonus(At(25, 17), 45), phoneLimit: 30, limitChanged: At(25, 15));
 
   /// <summary>What Google leaves out itself, so that nobody can tell it from a change.</summary>
   private static readonly string[] MeansSomething =

@@ -38,6 +38,9 @@ internal interface IInstalledProgram
   /// <returns>When the last grace period ends or has ended, or <see langword="null"/> when none runs, or it is unlimited.</returns>
   DateTimeOffset? FindGraceEnd(Settings settings);
 
+  /// <summary>How long the account was in use on that day, as the decider has last saved it.</summary>
+  ScreenTimeUsage FindUsage(Assignment assignment, DateOnly day);
+
   /// <summary>Saves what only the decider needs, which notices it by itself. This also works while the reader does not.</summary>
   /// <exception cref="SettingsException">The settings cannot be saved.</exception>
   void SaveForDecider(Settings settings);
@@ -58,6 +61,7 @@ internal sealed class InstalledReader(DataDirectory data, IReaderService service
 
   private readonly LastRules _lastRules = new(data.LastRulesFile);
   private readonly FamilyFile _family = new(data.FamilyFile);
+  private readonly DeciderFile _decider = new(data.DeciderFile);
 
   /// <summary>The last read before the reader was started again, which says nothing about the new settings.</summary>
   private DateTimeOffset? _outdated;
@@ -86,13 +90,18 @@ internal sealed class InstalledReader(DataDirectory data, IReaderService service
     var report = _lastRules.TryRead();
     return
     [
-      .. settings.Assignments.Select(a => $"Now for {a.Account.Name}: {decisions.Decide(a, report, now).Text}"),
+      .. settings.Assignments.Select(a => $"Now for {a.Account.Name}: {Decide(decisions, a, report, now).Text}"),
       Status(timeZone),
       service.IsDeciderRunning ? "The decider is running." : "The decider is not running. Use --start, or --install when the program is from before it existed.",
     ];
   }
 
-  public bool IsAllowed(Settings settings, Assignment assignment) => Decisions(settings).Decide(assignment, _lastRules.TryRead(), time.GetUtcNow()).IsAllowed;
+  public bool IsAllowed(Settings settings, Assignment assignment) => Decide(Decisions(settings), assignment, _lastRules.TryRead(), time.GetUtcNow()).IsAllowed;
+
+  public ScreenTimeUsage FindUsage(Assignment assignment, DateOnly day) => _decider.Find(assignment.Account.Id, day);
+
+  private Decision Decide(Decisions decisions, Assignment assignment, RulesReport? report, DateTimeOffset now) => decisions.Decide(assignment, report, now,
+    report?.FindKnown(assignment) is { } known ? FindUsage(assignment, decisions.FindLimit(assignment, known, now).Day) : null);
 
   public DateTimeOffset? FindGraceEnd(Settings settings)
   {

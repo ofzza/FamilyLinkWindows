@@ -27,7 +27,7 @@ public sealed class LastRulesTests : IDisposable
     Windows = [new(ScheduleKind.Bedtime, DayOfWeek.Friday, new(22, 0), new(7, 0)), new(ScheduleKind.SchoolTime, DayOfWeek.Monday, new(8, 5), new(13, 0), Enabled: false)],
     ScheduleChanges = [new(ScheduleKind.Bedtime, new(2026, 12, 25), true, new(23, 0), new(8, 0)), new(ScheduleKind.SchoolTime, new(2026, 12, 24), false)],
     DailyLimits = new Dictionary<DayOfWeek, int> { [DayOfWeek.Friday] = 120, [DayOfWeek.Sunday] = 0 },
-    DailyLimitChanges = new Dictionary<DateOnly, int> { [new(2026, 12, 25)] = 30 },
+    DailyLimitChanges = new Dictionary<DateOnly, int?> { [new(2026, 12, 25)] = 30, [new(2026, 12, 26)] = null },
     LimitResetsAt = new(4, 0),
     Action = action,
   };
@@ -83,10 +83,10 @@ public sealed class LastRulesTests : IDisposable
   [Theory]
   [InlineData("")]
   [InlineData("null")]
-  [InlineData("""{ "version": 2, "ent""")]
-  [InlineData("""{ "version": 2 }""")]
-  [InlineData("""{ "version": 1, "entries": [], "lastAttempt": null }""")]
-  [InlineData("""{ "version": 2, "entries": [], "lastAttempt": null, "more": 1 }""")]
+  [InlineData("""{ "version": 3, "ent""")]
+  [InlineData("""{ "version": 3 }""")]
+  [InlineData("""{ "version": 2, "entries": [], "lastAttempt": null }""")]
+  [InlineData("""{ "version": 3, "entries": [], "lastAttempt": null, "more": 1 }""")]
   public void AnUnusableFile_IsReported_AndReplaced(string text)
   {
     File.WriteAllText(Path, text);

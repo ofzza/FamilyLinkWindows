@@ -105,8 +105,11 @@ There is no `.editorconfig` in this repository. Follow the surrounding code.
 - **The event log is readable by everybody on the PC,** a child included. The services never write ids, children, devices or anything from an answer there. Only the decider names Windows accounts.
 - **The user of the reader has to be hidden before it is created.** A sign-in screen that is already open shows a new user at once.
 - **`WindowsReaderUser.Mark` and the names of the user and of the services must not change.** A user is only ever changed or deleted when it has that description, so an installed one would be left behind.
-- **`--setup` of the installed program cannot open the Google sign-in,** as it belongs to the user of the reader. It only knows what the reader leaves in `last-rules.json` and `family.json`.
-- **The decider only reads.** It has full rights, and the user of the reader can change the directories it works with, so it must not write files or start programs there.
+- **`--setup` of the installed program cannot open the Google sign-in,** as it belongs to the user of the reader. It only knows what the services leave in `last-rules.json`, `family.json` and `decider.json`.
+- **The decider never starts programs from the directories of the reader,** as it has full rights, and the user of the reader can change what is there. It only keeps `decider.json` there.
+- **Everything that the program keeps belongs into its own directories, and not into the registry.** That only holds what Windows itself looks up there: the name of the notifications, the source of the event log, and that the user of the reader is hidden.
+- **`Decision.Key` must not contain a time that moves,** such as the used time, or the event log would get an entry every few seconds.
+- **The used time is only touched when the rules are known.** Without them, nobody knows at which hour the day begins, and it would start from zero at midnight.
 - **No test may mute the PC,** so none may start the child's app with `--mute`. Tests use a stand-in for `IChildPrograms`.
 - **The child's app belongs to nobody but the child.** It runs with the child's rights, and the child can end or replace what it shows. Nothing may depend on it or trust it.
 - **The build of `FamilyLinkWindows` puts the child's app into `child-app/`,** with a target in its project file and not with a `ProjectReference`, as the app needs Windows. Everything that works without Windows belongs into `FamilyLinkWindows.Messages`.

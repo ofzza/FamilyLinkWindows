@@ -560,7 +560,7 @@ Split into two steps, each planned when the one before it is done:
 
 | Step | What                                                                                          | State   |
 | ---- | --------------------------------------------------------------------------------------------- | ------- |
-| 7.1  | [The daily limit](#step-71-the-daily-limit): read it correctly, count the time, warn and lock | Current |
+| 7.1  | [The daily limit](#step-71-the-daily-limit): read it correctly, count the time, warn and lock | Done    |
 | 7.2  | Pausing the count while nobody is at the PC, which the child's app reports                    | Outline |
 
 Until step 7.2, all time counts while the session is unlocked and in use.
@@ -598,7 +598,14 @@ Until step 7.2, all time counts while the session is unlocked and in use.
 
 ### Step 7.1: the daily limit
 
-**Status:** approved on 2026-12-28.
+**Status:** done on 2026-12-30. Tried in the virtual machine with a real account on 2026-12-30: limits for today and weekly ones, warnings, the lock, a restart, a higher limit, bonus time, and an update.
+
+**Found while trying it**
+
+- A limit for today names the weekday with the key of the weekly limit, which newer accounts have in another form than the well-known ones. It is looked up among the weekly limits, which are sent also while they are off.
+- Before the day begins at 06:00, Google gives a limit for today to the day that is still running, as the program does.
+- Bonus time gets a countdown of its own in the child's app, as "0 minutes left today" was misleading there. The names of times leave out the day only within 18 hours, as "until 01:29" at 01:30 looked like the past.
+- On top of the plan: a next day without any time is announced before it begins.
 
 **Goal:** the PC locks when the time of the day is used up, and the child knows how much is left. Serves must-haves 5, 6, 7 and 9 of the specification, except for the pause in 7.
 

@@ -164,13 +164,87 @@ public sealed class TimeLimitsTests
   public void WhatAParentDidToOneDevice_DoesNotApplyToAnother() =>
     Assert.Null(Read(Weekly(), Applied(Action(1, At(25, 17))))[Tablet].Action);
 
-  [Fact]
-  public void AnotherLimitToday_ReplacesTheWeeklyOne()
+  /// <summary>The same with the weekly limits switched off.</summary>
+  private static System.Text.Json.Nodes.JsonNode WithoutWeeklyLimits(params System.Text.Json.Nodes.JsonNode[] changes)
   {
-    var devices = Read(Weekly(), Applied(phoneLimit: 30));
+    var weekly = Weekly(changes);
+    weekly[1]![1]![0]![0] = 1;
+    return weekly;
+  }
 
-    Assert.Equal(30, Assert.Single(devices[Phone].DailyLimitChanges, c => c.Key == Friday).Value);
+  [Fact]
+  public void AnotherLimitToday_ReplacesTheWeeklyOne_OnThatDeviceOnly()
+  {
+    var devices = Read(Weekly(LimitChange(At(25, 15), 30)), Applied(phoneLimit: 30, limitChanged: At(25, 15)));
+
+    Assert.Equal(new(Friday, 30), Assert.Single(devices[Phone].DailyLimitChanges));
     Assert.Empty(devices[Tablet].DailyLimitChanges);
+  }
+
+  /// <summary>Each further change adds another one, and the last one counts.</summary>
+  [Fact]
+  public void ALimitForTodayOnly_WorksWithoutWeeklyOnes_AndTheNewestCounts()
+  {
+    var rules = Phones(WithoutWeeklyLimits(LimitChange(At(25, 16), 45), LimitChange(At(25, 15), 30)), Applied(phoneLimit: 45, limitChanged: At(25, 16)));
+
+    Assert.Empty(rules.DailyLimits);
+    Assert.Equal(new(Friday, 45), Assert.Single(rules.DailyLimitChanges));
+  }
+
+  /// <summary>Newer accounts use other keys, which only the weekly limits explain, also while those are off.</summary>
+  [Fact]
+  public void AnotherKey_IsFoundAmongTheWeeklyLimits()
+  {
+    const string key = "77777777-7777-4777-8777-777777777777";
+    var weekly = WithoutWeeklyLimits(LimitChange(At(25, 15), 60, key: key));
+    weekly[1]![1]![0]![2]![4]![0] = key;
+
+    Assert.Equal(new(Friday, 60), Assert.Single(Phones(weekly, Applied(phoneLimit: 60, limitChanged: At(25, 15))).DailyLimitChanges));
+  }
+
+  [Fact]
+  public void AnUnknownKey_IsNotUnderstood()
+  {
+    var e = Assert.Throws<FamilyLinkException>(() => Read(Weekly(LimitChange(At(25, 15), 60, key: "unknown"))));
+
+    Assert.Contains("timeLimit[1][2][0][11][2]", e.Message, StringComparison.Ordinal);
+  }
+
+  [Fact]
+  public void ALimitThatIsSwitchedOffForToday_IsNoLimit()
+  {
+    var applied = Applied();
+    applied[1]![0]![5] = null;
+
+    var rules = Phones(Weekly(LimitChange(At(25, 15), 30), LimitChange(At(25, 16), 30, on: false)), applied);
+
+    Assert.Equal(new(Friday, null), Assert.Single(rules.DailyLimitChanges));
+  }
+
+  /// <summary>The day of the limit begins at 04:00 here, so Thursday's still applies at night, and is over after that.</summary>
+  [Theory]
+  [InlineData(3, 1)]
+  [InlineData(5, 0)]
+  public void ALimitOfYesterday_AppliesUntilTheNextDayBegins(int hour, int expected)
+  {
+    var rules = Read(Weekly(LimitChange(At(24, 20), 30, key: "CAEQBA")), Applied(), At(25, hour))[Phone];
+
+    Assert.Equal(expected, rules.DailyLimitChanges.Count(c => c is { Key: { Day: 24 }, Value: 30 }));
+    Assert.Equal(expected, rules.DailyLimitChanges.Count);
+  }
+
+  /// <summary>Otherwise the PC would follow another limit than the device, and nobody would notice.</summary>
+  [Fact]
+  public void ALimitThatOnlyTheDeviceNames_IsNotUnderstood()
+  {
+    void Refuse(System.Text.Json.Nodes.JsonNode weekly, System.Text.Json.Nodes.JsonNode applied) =>
+      Assert.Equal(ReadProblem.NotUnderstood, Assert.Throws<FamilyLinkException>(() => Read(weekly, applied)).Problem);
+
+    Refuse(Weekly(), Applied(phoneLimit: 30, limitChanged: At(25, 15)));
+    Refuse(WithoutWeeklyLimits(), Applied(phoneLimit: 30, limitChanged: At(25, 15)));
+    Refuse(Weekly(LimitChange(At(25, 15), 30)), Applied(phoneLimit: 45, limitChanged: At(25, 16)));
+    // Before 04:00, the day before is still today.
+    Assert.Empty(Phones(WithoutWeeklyLimits(), Applied(phoneLimit: 30, limitChanged: At(25, 3))).DailyLimitChanges);
   }
 
   [Fact]

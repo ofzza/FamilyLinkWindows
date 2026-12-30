@@ -182,9 +182,10 @@ internal static class ProgramSetup
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
       log.LogInformation("The decider has started.{Mode}", sessions is null ? " It only reports what this PC would do, and locks nothing." : "");
+      var usedTime = sessions is null ? null : new UsedTime(sessions, new(data.DeciderFile), log);
       // Ends the apps too, as an update could not replace their files otherwise.
-      using var apps = sessions is null || programs is null ? null : new ChildApps(sessions, programs, log);
-      await new DeciderLoop(data, log, TimeProvider.System.GetUtcNow(), sessions is null ? null : new(sessions, log, programs), apps).RunAsync(TimeProvider.System, stoppingToken);
+      using var apps = sessions is null || programs is null ? null : new ChildApps(sessions, programs, log, usedTime);
+      await new DeciderLoop(data, log, TimeProvider.System.GetUtcNow(), sessions is null ? null : new(sessions, log, programs), apps, usedTime).RunAsync(TimeProvider.System, stoppingToken);
     }
   }
 }

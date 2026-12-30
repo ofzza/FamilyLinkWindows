@@ -34,7 +34,7 @@ public sealed class DecisionTextTests
   {
     var onlySunday = new ScreenTimeRules { BedtimeOn = true, Windows = [new(ScheduleKind.Bedtime, DayOfWeek.Sunday, new(21, 0), new(7, 0))] };
 
-    Assert.Equal("allowed until Sunday 21:00, then bedtime until Monday 07:00", Describe(onlySunday, At(18)));
+    Assert.Equal("allowed until Sunday 21:00, then bedtime until 07:00", Describe(onlySunday, At(18)));
   }
 
   /// <summary>It stays locked after that, so naming the end of bedtime would promise something wrong.</summary>
@@ -58,12 +58,17 @@ public sealed class DecisionTextTests
   public void ATime_NamesTheDay_UnlessItIsClear(int day, int hour, string expected) =>
     Assert.Equal(expected, new DecisionText(new(Zagreb), new(null, null), Zagreb).Clock(At(hour, day: day), At(18)));
 
-  /// <summary>It must not look as if it were applied, as the time on the PC is not counted yet.</summary>
+  /// <summary>A grace period that begins at 01:29 ends one day later, and "until 01:29" would look like something that is over.</summary>
   [Fact]
-  public void TheDailyLimit_IsShown_ButDoesNotDecide()
-  {
-    var rules = new ScreenTimeRules { DailyLimitChanges = new Dictionary<DateOnly, int> { [new(2026, 12, 25)] = 0 } };
+  public void AlmostADayAhead_TheDayIsNamed() =>
+    Assert.Equal("Saturday 01:29", new DecisionText(new(Zagreb), new(null, null), Zagreb).Clock(At(1, 29, day: 26), At(1, 30)));
 
-    Assert.Equal("allowed, and nothing is planned. Daily limit of 0 minutes, which is not applied yet", Describe(rules, At(18)));
+  /// <summary>It must not look as if it were applied, as nobody counts the time then.</summary>
+  [Fact]
+  public void ByHand_TheDailyLimitIsShown_ButDoesNotDecide()
+  {
+    var rules = new ScreenTimeRules { DailyLimitChanges = new Dictionary<DateOnly, int?> { [new(2026, 12, 25)] = 0 } };
+
+    Assert.Equal("allowed, and nothing is planned. Daily limit of 0 minutes, which only the installed program applies", Describe(rules, At(18)));
   }
 }

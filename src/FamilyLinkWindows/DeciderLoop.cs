@@ -1,3 +1,4 @@
+using FamilyLink.Core;
 using FamilyLinkWindows.Messages;
 using Microsoft.Extensions.Logging;
 
@@ -5,15 +6,16 @@ namespace FamilyLinkWindows;
 
 /// <summary>
 /// The work of the decider: decides from what the reader leaves what the PC does, reports every change, and locks the
-/// accounts for which a parent has switched that on. It writes no files. What it logs ends up in the event log, which every
-/// user of the PC can read, so it only names Windows accounts.
+/// accounts for which a parent has switched that on. What it logs ends up in the event log, which every user of the PC can
+/// read, so it only names Windows accounts.
 /// </summary>
 /// <param name="data">Where the settings and the rules are.</param>
 /// <param name="log">Where to report changes.</param>
 /// <param name="startedAt">When it was started, from when on the reader has time to report.</param>
 /// <param name="sessions">Locks the accounts, or <see langword="null"/> by hand, when it only reports what it would do.</param>
 /// <param name="apps">Keeps the child's app running for these accounts, or <see langword="null"/> by hand.</param>
-internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffset startedAt, SessionLock? sessions = null, ChildApps? apps = null)
+/// <param name="usedTime">Counts the time for the daily limit, or <see langword="null"/> by hand, when the limit is only shown.</param>
+internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffset startedAt, SessionLock? sessions = null, ChildApps? apps = null, UsedTime? usedTime = null)
 {
   /// <summary>How often to look whether a child has signed in or ended the app, while nobody has to be locked.</summary>
   private static readonly TimeSpan CheckApps = TimeSpan.FromSeconds(1);
@@ -35,6 +37,9 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
 
   /// <summary>The accounts that can be locked, with their names and what applies to them, by their ids.</summary>
   private readonly Dictionary<string, (string Name, ChildState State)> _children = new(StringComparer.OrdinalIgnoreCase);
+
+  /// <summary>The accounts whose time counts at the moment, by their ids.</summary>
+  private readonly HashSet<string> _counted = new(StringComparer.OrdinalIgnoreCase);
   private string? _reportedLocking;
   private bool _isSilent;
   private string? _settingsProblem;
@@ -42,29 +47,43 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
 
   public async Task RunAsync(TimeProvider time, CancellationToken cancellationToken)
   {
-    while (true)
+    var last = time.GetTimestamp();
+    try
     {
-      Look(time.GetUtcNow());
-      var timing = _settings?.Timing ?? new();
-      var interval = TimeSpan.FromSeconds(timing.DecideEverySeconds);
-      var check = _locked.Count > 0 ? TimeSpan.FromMilliseconds(timing.CheckSessionsEveryMilliseconds)
-        : apps is not null && _children.Count > 0 ? CheckApps
-        : interval;
-      check = check < interval ? check : interval;
-      // Counted, and not compared with the clock, as that can be changed meanwhile.
-      for (var checks = (int)(interval / check); checks > 0; checks--)
+      while (true)
       {
-        Hold(time.GetUtcNow());
-        await Task.Delay(check, time, cancellationToken);
+        Look(time.GetUtcNow());
+        var timing = _settings?.Timing ?? new();
+        var interval = TimeSpan.FromSeconds(timing.DecideEverySeconds);
+        var check = _locked.Count > 0 ? TimeSpan.FromMilliseconds(timing.CheckSessionsEveryMilliseconds)
+          : apps is not null && _children.Count > 0 ? CheckApps
+          : interval;
+        check = check < interval ? check : interval;
+        // Counted, and not compared with the clock, as that can be changed meanwhile.
+        for (var checks = (int)(interval / check); checks > 0; checks--)
+        {
+          var timestamp = time.GetTimestamp();
+          Hold(time.GetUtcNow(), time.GetElapsedTime(last, timestamp));
+          last = timestamp;
+          await Task.Delay(check, time, cancellationToken);
+        }
       }
+    }
+    finally
+    {
+      // The program is about to end, for example for an update.
+      usedTime?.Save();
     }
   }
 
   /// <summary>Keeps everybody out who has to be, and the child's app running for the others, once.</summary>
-  internal void Hold(DateTimeOffset now)
+  /// <param name="now">The time.</param>
+  /// <param name="elapsed">The time since the last call, by a clock that nobody can set.</param>
+  internal void Hold(DateTimeOffset now, TimeSpan elapsed = default)
   {
     sessions?.Hold(_locked, now);
     // Afterwards, as locking must not wait for it.
+    usedTime?.Count(_counted, elapsed);
     apps?.Keep(_children, now);
   }
 
@@ -81,9 +100,14 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
     ReportLocking();
     _locked.Clear();
     _children.Clear();
+    _counted.Clear();
     foreach (var assignment in _settings.Assignments)
     {
-      var decision = _decisions.Decide(assignment, _report, now);
+      var decision = _decisions.Decide(assignment, _report, now, FindUsage(assignment, now));
+      if (decision.IsCounted)
+      {
+        _counted.Add(assignment.Account.Id);
+      }
       if (sessions is not null && assignment.Lock)
       {
         _children[assignment.Account.Id] = (assignment.Account.Name, decision.State with { Times = _settings.Timing.ToWarningTimes() });
@@ -96,6 +120,7 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
       {
         _reported[assignment.Account.Id] = decision.Key;
         log.LogInformation("{Account}: {Decision}", assignment.Account.Name, decision.Text);
+        usedTime?.Save();
       }
     }
     // One that comes back later is reported again.
@@ -103,6 +128,17 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
     {
       _reported.Remove(gone);
     }
+  }
+
+  /// <summary>Nothing without rules, as nobody knows then when the day begins. The used time is kept until they are back.</summary>
+  private ScreenTimeUsage? FindUsage(Assignment assignment, DateTimeOffset now)
+  {
+    if (usedTime is null || _report?.FindKnown(assignment) is not { } known)
+    {
+      return null;
+    }
+    var (day, limit) = _decisions!.FindLimit(assignment, known, now);
+    return usedTime.Look(assignment.Account.Id, day, limit, now);
   }
 
   private void LoadSettings()

@@ -22,12 +22,24 @@ internal sealed class TimeLimits
   private const int TodaysLimitsEnd = 10;
 
   private readonly TimeZoneInfo _timeZone;
+  private readonly DateTimeOffset _now;
   private readonly DateOnly _today;
+
+  /// <summary>The day whose daily limit applies, which begins at an hour that Google names.</summary>
+  private DateOnly _limitDay;
+  private TimeOnly _limitResetsAt;
+
+  /// <summary>Another daily limit for one day and one device, oldest first. Without minutes, there is none that day.</summary>
+  private readonly List<(AnswerPart Row, DateOnly Date, int? Minutes)> _limitChanges = [];
+
+  /// <summary>The weekdays of the weekly limits by their keys, as changes only name the key.</summary>
+  private readonly Dictionary<string, DayOfWeek> _limitKeys = new(StringComparer.Ordinal);
 
   private TimeLimits(DateTimeOffset now, TimeZoneInfo timeZone)
   {
     _timeZone = timeZone;
     _today = DateAt(now);
+    _now = now;
   }
 
   /// <param name="weekly">The answer to <c>timeLimit</c>: the weekly rules of the child, and changes for one day.</param>
@@ -44,7 +56,7 @@ internal sealed class TimeLimits
     {
       // The device is named in the parent's last action, or further down.
       var id = device[0][3].IsMissing ? device[25] : device[0][3];
-      if (!result.TryAdd(id.Text(), reading.ReadDevice(device, rules)))
+      if (!result.TryAdd(id.Text(), reading.ReadDevice(id.Text(), device, rules)))
       {
         throw id.Unexpected();
       }
@@ -69,6 +81,8 @@ internal sealed class TimeLimits
       }
     }
     var (limits, resetsAt) = ReadDailyLimits(data[1]);
+    _limitResetsAt = resetsAt;
+    _limitDay = LimitDayOf(_now);
     return new()
     {
       BedtimeOn = schedules.Values.Any(s => s is { Kind: ScheduleKind.Bedtime, On: true }),
@@ -124,7 +138,7 @@ internal sealed class TimeLimits
   /// <summary>
   /// The weekly limits: <c>[[on, [h, m] when the day starts, [[key, weekday, on, minutes, ...], ...]]]</c>.
   /// </summary>
-  private static (Dictionary<DayOfWeek, int> Limits, TimeOnly ResetsAt) ReadDailyLimits(AnswerPart data)
+  private (Dictionary<DayOfWeek, int> Limits, TimeOnly ResetsAt) ReadDailyLimits(AnswerPart data)
   {
     var limits = new Dictionary<DayOfWeek, int>();
     var block = data[0];
@@ -135,8 +149,11 @@ internal sealed class TimeLimits
     var isOn = block[0].IsOn();
     foreach (var row in block[2].Items())
     {
-      _ = row[0].Text();
       var day = row[1].Weekday();
+      if (!_limitKeys.TryAdd(row[0].Text(), day))
+      {
+        throw row[0].Unexpected();
+      }
       var minutes = Minutes(row[3]);
       if (row[2].IsOn() && !limits.TryAdd(day, minutes))
       {
@@ -173,8 +190,11 @@ internal sealed class TimeLimits
         case 9:
           changes.Add(ReadChange(row, schedules, entries));
           break;
-        // Locks, unlocks, bonus time and daily limits, which are read from the device they belong to.
-        case 1 or 3 or 4 or 6 or 7 or 8 or 10:
+        case 8:
+          _limitChanges.Add(ReadLimitChange(row));
+          break;
+        // Locks, unlocks and bonus time, which are read from the device they belong to.
+        case 1 or 3 or 4 or 6 or 7 or 10:
           break;
         default:
           throw row[2].Unexpected();
@@ -203,7 +223,7 @@ internal sealed class TimeLimits
     {
       var key = change[3].Text();
       (kind, day) = entries.Find(e => e.Key == key) is { Window: var window } ? (window.Kind, window.Day)
-        : BedtimeKeys.TryGetValue(key, out var bedtimeDay) ? (ScheduleKind.Bedtime, bedtimeDay)
+        : WeekdayKeys.TryGetValue(key, out var bedtimeDay) ? (ScheduleKind.Bedtime, bedtimeDay)
         : throw change[3].Unexpected();
     }
     var isOn = change[0].IsOn();
@@ -216,8 +236,28 @@ internal sealed class TimeLimits
     return new(kind, DateOf(day, DateAt(row[1].Moment())), isOn, start, end);
   }
 
-  /// <summary>The keys that most accounts use for the bedtime of a weekday.</summary>
-  private static readonly Dictionary<string, DayOfWeek> BedtimeKeys = new(StringComparer.Ordinal)
+  /// <summary>
+  /// Another daily limit for one day: <c>[id, created, 8, ...]</c>, with <c>[on, minutes, key of the weekly limit]</c> in the
+  /// twelfth place, and the device among the texts. Each further change adds another one.
+  /// </summary>
+  private (AnswerPart Row, DateOnly Date, int? Minutes) ReadLimitChange(AnswerPart row)
+  {
+    var change = row[11];
+    var key = change[2].Text();
+    // Newer accounts use other keys than the well-known ones.
+    if (!_limitKeys.TryGetValue(key, out var day) && !WeekdayKeys.TryGetValue(key, out day))
+    {
+      throw change[2].Unexpected();
+    }
+    var minutes = Minutes(change[1]);
+    return (row, DateOf(day, DateAt(row[1].Moment())), change[0].IsOn() ? minutes : null);
+  }
+
+  private DateOnly LimitDayOf(DateTimeOffset moment) =>
+    TimeOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, _timeZone).DateTime) < _limitResetsAt ? DateAt(moment).AddDays(-1) : DateAt(moment);
+
+  /// <summary>The keys of the weekdays for daily limits, which most accounts also use for bedtime.</summary>
+  private static readonly Dictionary<string, DayOfWeek> WeekdayKeys = new(StringComparer.Ordinal)
   {
     ["CAEQAQ"] = DayOfWeek.Monday,
     ["CAEQAg"] = DayOfWeek.Tuesday,
@@ -235,9 +275,13 @@ internal sealed class TimeLimits
     return first.AddDays(((int)day - (int)first.DayOfWeek + 7) % 7);
   }
 
-  private ScreenTimeRules ReadDevice(AnswerPart device, ScreenTimeRules rules)
+  private ScreenTimeRules ReadDevice(string id, AnswerPart device, ScreenTimeRules rules)
   {
-    int? limitToday = null;
+    // The newest one of each day counts.
+    var changes = _limitChanges.Where(c => c.Date >= _limitDay && c.Row.Items().Any(i => i.IsText && i.Text() == id)).GroupBy(c => c.Date).ToDictionary(g => g.Key, g => g.Last().Minutes);
+    int? expected = changes.TryGetValue(_limitDay, out var changed) ? changed
+      : rules.DailyLimits.TryGetValue(_limitDay.DayOfWeek, out var weekly) ? weekly
+      : null;
     for (var i = 1; i < TodaysLimitsEnd; i++)
     {
       // [key, weekday, on, minutes, created, changed]. Longer ones are entries of a schedule.
@@ -247,19 +291,15 @@ internal sealed class TimeLimits
         continue;
       }
       _ = row[0].Text();
-      if (row[1].Weekday() == _today.DayOfWeek && row[2].IsOn())
+      // The device names the limit too. Another one means that something about it was not understood. It can also keep the
+      // last one after daily limits were switched off, which then is an old one.
+      if (row[1].Weekday() == _limitDay.DayOfWeek && row[2].IsOn() && Minutes(row[3]) != expected
+        && (expected is not null || LimitDayOf(row[5].Moment()) == _limitDay))
       {
-        limitToday = Minutes(row[3]);
+        throw row.Unexpected();
       }
     }
-    // It keeps the last limit when daily limits are switched off, so on its own it says nothing.
-    var usual = rules.DailyLimits.TryGetValue(_today.DayOfWeek, out var weekly) ? weekly : (int?)null;
-    var isChanged = rules.DailyLimits.Count > 0 && limitToday is not null && limitToday != usual;
-    return rules with
-    {
-      Action = ReadAction(device[0]),
-      DailyLimitChanges = isChanged ? new Dictionary<DateOnly, int> { [_today] = limitToday!.Value } : [],
-    };
+    return rules with { Action = ReadAction(device[0]), DailyLimitChanges = changes };
   }
 
   /// <summary>What a parent last did to the device: <c>[id, created, type, device, ...]</c>.</summary>
@@ -277,7 +317,7 @@ internal sealed class TimeLimits
       3 or 4 => new ParentAction.Unlock(action[1].Moment()),
       6 => new ParentAction.Bonus(action[1].Moment(), TimeSpan.FromMilliseconds(Duration(action[10][0]))),
       10 => new ParentAction.Bonus(action[1].Moment(), TimeSpan.FromSeconds(Duration(action[13][0][0]))),
-      // A daily limit for today, which is among the other items of the device.
+      // A daily limit for today, which was read with the other changes.
       8 => null,
       _ => throw action[2].Unexpected(),
     };

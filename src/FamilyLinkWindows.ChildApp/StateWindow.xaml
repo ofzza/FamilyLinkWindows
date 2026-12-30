@@ -5,6 +5,7 @@
   <StackPanel Margin="24" MinWidth="320" MaxWidth="440">
     <TextBlock x:Name="Headline" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
     <TextBlock x:Name="Details" Margin="0,8,0,0" TextWrapping="Wrap" />
+    <TextBlock x:Name="TimeLeft" Margin="0,8,0,0" TextWrapping="Wrap" />
     <TextBlock x:Name="Problem" Margin="0,16,0,0" TextWrapping="Wrap" FontWeight="SemiBold" />
   </StackPanel>
 </Window>

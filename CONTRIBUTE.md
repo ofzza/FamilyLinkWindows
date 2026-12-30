@@ -48,6 +48,7 @@ Terms used across code, comments and documentation. Use them as defined here. A 
 | Grace period    | How long the last known rules keep applying when they cannot be read                    |
 | Lock            | Keeping a Windows account out of its session, by disconnecting it whenever it is in use |
 | Reader          | The service that reads Family Link through the browser, with few rights                 |
+| Used time       | How long an account was in use since the day of the limit began                         |
 
 <!-- <@ofzza/repo-skill:contribute> Managed by the repo skill: this tag marks where its Workflow section starts. -->
 

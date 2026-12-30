@@ -22,6 +22,7 @@ public sealed class SetupTests
     public IReadOnlyList<string> Describe(Settings settings) => ["The decider is running."];
     public bool IsAllowed(Settings settings, Assignment assignment) => Allowed;
     public DateTimeOffset? FindGraceEnd(Settings settings) => GraceEnd;
+    public ScreenTimeUsage FindUsage(Assignment assignment, DateOnly day) => new(TimeSpan.FromMinutes(45));
     public void SaveForDecider(Settings settings) => test._saved = settings;
   }
 

@@ -11,6 +11,9 @@ public enum LockReason
   Bedtime,
   SchoolTime,
 
+  /// <summary>The time for today is used up.</summary>
+  DailyLimit,
+
   /// <summary>The rules could not be read for too long.</summary>
   RulesTooOld,
 }
@@ -26,6 +29,12 @@ public enum LockReason
 /// <param name="GraceEnds">When it locks because of that, or <see langword="null"/> when it never does.</param>
 public sealed record ChildState(bool IsAllowed, DateTimeOffset? LocksAt, LockReason? Reason, DateTimeOffset? FailingSince, DateTimeOffset? GraceEnds)
 {
+  /// <summary>How many minutes of the daily limit are left today, or <see langword="null"/> when none applies.</summary>
+  public int? MinutesLeft { get; init; }
+
+  /// <summary>When the bonus time that is running now ends, or <see langword="null"/> without any. Until then, none of the daily limit is used.</summary>
+  public DateTimeOffset? BonusEnds { get; init; }
+
   public WarningTimes Times { get; init; } = WarningTimes.Default;
 
   private static readonly JsonSerializerOptions Format = new(JsonSerializerDefaults.Web)

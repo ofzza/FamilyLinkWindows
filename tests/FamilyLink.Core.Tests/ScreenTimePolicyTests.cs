@@ -108,10 +108,41 @@ public sealed class ScreenTimePolicyTests
     var rules = new ScreenTimeRules
     {
       DailyLimits = new Dictionary<DayOfWeek, int> { [DayOfWeek.Friday] = 90 },
-      DailyLimitChanges = new Dictionary<DateOnly, int> { [new(2026, 12, 25)] = 0 },
+      DailyLimitChanges = new Dictionary<DateOnly, int?> { [new(2026, 12, 25)] = 0 },
     };
     Assert.Equal(AccessReason.DailyLimitReached, Policy.Evaluate(rules, Unused, At(25, 11)).Reason);
     Assert.True(Policy.Evaluate(rules, Unused, At(1, 11, month: 1).AddYears(1)).Allowed);
+  }
+
+  [Fact]
+  public void No_limit_for_one_date_replaces_the_weekly_one()
+  {
+    var rules = new ScreenTimeRules
+    {
+      DailyLimits = new Dictionary<DayOfWeek, int> { [DayOfWeek.Friday] = 90 },
+      DailyLimitChanges = new Dictionary<DateOnly, int?> { [new(2026, 12, 25)] = null },
+    };
+    Expect(Policy.Evaluate(rules, Used(200), At(25, 11)), true, AccessReason.NoRestriction, null);
+    Assert.Null(Policy.TimeLeft(rules, Used(200), At(25, 11)));
+  }
+
+  [Fact]
+  public void A_day_without_any_time_is_known_the_day_before()
+  {
+    var rules = new ScreenTimeRules { LimitResetsAt = new(6, 0), DailyLimits = new Dictionary<DayOfWeek, int> { [DayOfWeek.Friday] = 90, [DayOfWeek.Saturday] = 0 } };
+    Expect(Policy.Evaluate(rules, Used(0), At(25, 18)), true, AccessReason.NoRestriction, At(25, 19, 30));
+    Expect(Policy.Evaluate(rules, Used(0), At(26, 5, 30)), true, AccessReason.NoRestriction, At(26, 6));
+  }
+
+  [Fact]
+  public void Time_left_ends_with_the_limit_or_an_unlock()
+  {
+    var rules = new ScreenTimeRules { DailyLimits = new Dictionary<DayOfWeek, int> { [DayOfWeek.Friday] = 90 } };
+    Assert.Equal(TimeSpan.FromMinutes(30), Policy.TimeLeft(rules, Used(60), At(25, 16)));
+    Assert.Equal(TimeSpan.Zero, Policy.TimeLeft(rules, Used(100), At(25, 16)));
+    var unlocked = rules with { Action = new ParentAction.Unlock(At(25, 15)) };
+    Assert.Null(Policy.TimeLeft(unlocked, Used(100) with { LimitReachedAt = At(25, 14) }, At(25, 16)));
+    Assert.Equal(TimeSpan.Zero, Policy.TimeLeft(unlocked, Used(100) with { LimitReachedAt = At(25, 15, 30) }, At(25, 16)));
   }
 
   [Fact]
@@ -167,7 +198,7 @@ public sealed class ScreenTimePolicyTests
     {
       LimitResetsAt = new(4, 0),
       DailyLimits = new Dictionary<DayOfWeek, int> { [DayOfWeek.Friday] = 60, [DayOfWeek.Saturday] = 90 },
-      DailyLimitChanges = new Dictionary<DateOnly, int> { [new(2026, 12, 26)] = 30 },
+      DailyLimitChanges = new Dictionary<DateOnly, int?> { [new(2026, 12, 26)] = 30 },
     };
 
     Assert.Equal(TimeSpan.FromMinutes(60), Policy.DailyLimit(rules, At(26, 3)));

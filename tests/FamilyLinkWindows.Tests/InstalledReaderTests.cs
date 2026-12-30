@@ -89,6 +89,21 @@ public sealed class InstalledReaderTests : IDisposable
   }
 
   [Fact]
+  public void TheUsedTime_IsShown_AsTheDeciderHasSavedIt()
+  {
+    var settings = new Settings { TimeZone = Zagreb.Id, Assignments = [AnasPhone with { Lock = true }] };
+    Report(rules: new() { DailyLimits = new Dictionary<DayOfWeek, int> { [DayOfWeek.Friday] = 120 } });
+    Assert.Equal("Now for kid: allowed until the time for today is used up. 0 of 120 minutes are used today.", _reader.Describe(settings)[0]);
+    Assert.True(_reader.IsAllowed(settings, settings.Assignments[0]));
+
+    new DeciderFile(_data.DeciderFile).Save([new(AnasPhone.Account.Id.ToLowerInvariant(), new(2026, 12, 25), 45.9 * 60, null, true)]);
+    Assert.Equal("Now for kid: allowed until the time for today is used up. 45 of 120 minutes are used today.", _reader.Describe(settings)[0]);
+
+    new DeciderFile(_data.DeciderFile).Save([new(AnasPhone.Account.Id, new(2026, 12, 25), 120 * 60, At(17), true)]);
+    Assert.False(_reader.IsAllowed(settings, settings.Assignments[0]));
+  }
+
+  [Fact]
   public async Task AReaderThatDoesNotReport_IsNotWaitedForForever()
   {
     Report();

@@ -43,12 +43,12 @@ Google documents none of this. It follows the analysis of [HAFamilyLink](https:/
 
 `timeLimit`:
 
-| Place       |                                                                                                                                       |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `[1][0][1]` | The hours of bedtime and school time: `[key, weekday, on, start, end, created, changed, switch]`                                      |
-| `[1][1][0]` | Daily limits: `[on, when the day starts, [[key, weekday, on, minutes, ...], ...]]`                                                    |
-| `[1][2]`    | Changes: `[id, created, type, ...]`. In type 9, one item holds `[on, start, end, key]` or `[on, start, end, null, [weekday, switch]]` |
-| `[1][5]`    | The switches: `[switch, 1 for bedtime or 2 for school time, on, [time]]`                                                              |
+| Place       |                                                                                                                                                                                                                                      |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `[1][0][1]` | The hours of bedtime and school time: `[key, weekday, on, start, end, created, changed, switch]`                                                                                                                                     |
+| `[1][1][0]` | Daily limits: `[on, when the day starts, [[key, weekday, on, minutes, ...], ...]]`                                                                                                                                                   |
+| `[1][2]`    | Changes: `[id, created, type, ...]`. In type 9, one item holds `[on, start, end, key]` or `[on, start, end, null, [weekday, switch]]`. Type 8 has `[on, minutes, key of the weekly limit]` in `[11]`, and the device among its texts |
+| `[1][5]`    | The switches: `[switch, 1 for bedtime or 2 for school time, on, [time]]`                                                                                                                                                             |
 
 `appliedTimeLimits` has a list for each device in `[1]`:
 
@@ -63,11 +63,12 @@ Google documents none of this. It follows the analysis of [HAFamilyLink](https:/
 | `1`, `7`  | Lock, and lock except for the apps that are always allowed                                     |
 | `3`, `4`  | Unlock. The app sends `3` during bedtime                                                       |
 | `6`, `10` | Bonus time: milliseconds in `[10][0]` for Chromebooks, and seconds in `[13][0][0]` for Android |
-| `8`       | Another daily limit for today                                                                  |
+| `8`       | Another daily limit for today, or none when it is off                                          |
 | `9`       | A change to bedtime or school time for one day                                                 |
 
 - **Bedtime and school time keep their hours when they are switched off.** Only a change for that day, or else the switch, says whether they apply.
 - **Changes add up.** The newest one for a day counts. Last night's still matter in the morning, as bedtime runs past midnight.
+- **A daily limit for today only** also applies when the weekly ones are off. The day begins at the hour in `[1][1][0][1]` of `timeLimit`, such as 06:00. The device names today's limit too, but can keep the last one after the limits are switched off. So the changes and the weekly limits count, and a new limit that only the device names is not understood.
 
 ## When an answer is not understood
 

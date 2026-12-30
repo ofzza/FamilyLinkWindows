@@ -18,7 +18,8 @@ internal interface IChildPrograms
 {
   /// <param name="session">Where to start it.</param>
   /// <param name="account">Who has to be signed in there, by the security identifier.</param>
-  IChildApp Start(int session, string account);
+  /// <param name="isNew">Whether the app was never started for this account before.</param>
+  IChildApp Start(int session, string account, bool isNew);
 
   /// <summary>Mutes the sound of the PC.</summary>
   /// <param name="session"><inheritdoc cref="Start" path="/param[@name='session']"/></param>
@@ -32,7 +33,11 @@ internal interface IChildPrograms
 /// Keeps the child's app running for the accounts that can be locked, and tells it what applies. Locking never depends on
 /// this.
 /// </summary>
-internal sealed class ChildApps(IWindowsSessions sessions, IChildPrograms programs, ILogger log) : IDisposable
+/// <param name="sessions">The sessions of Windows.</param>
+/// <param name="programs">Starts the app.</param>
+/// <param name="log">Where to report problems.</param>
+/// <param name="memory">Knows where the app was started before, or <see langword="null"/> when that does not matter.</param>
+internal sealed class ChildApps(IWindowsSessions sessions, IChildPrograms programs, ILogger log, UsedTime? memory = null) : IDisposable
 {
   private static readonly TimeSpan Pause = TimeSpan.FromSeconds(2);
   private static readonly TimeSpan LongPause = TimeSpan.FromMinutes(1);
@@ -117,7 +122,12 @@ internal sealed class ChildApps(IWindowsSessions sessions, IChildPrograms progra
       running = _running[session.Id] = running is not null && running.Account.Equals(account, StringComparison.OrdinalIgnoreCase) ? running : new(account);
       running.Since = now;
       running.Sent = null;
-      running.App = programs.Start(session.Id, account);
+      var isNew = memory?.IsWelcomed(account) == false;
+      running.App = programs.Start(session.Id, account, isNew);
+      if (isNew)
+      {
+        memory!.SetWelcomed(account);
+      }
     }
     var state = accounts[running.Account].State;
     if (running.Sent != state)
