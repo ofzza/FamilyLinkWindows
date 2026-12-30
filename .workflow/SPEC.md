@@ -43,6 +43,7 @@ Built for one family's own PCs first, with simple setup from the command line an
 - **One pool of screen time** for the PC and the child's other devices, instead of the same limit for each. To be discussed once shared app time exists.
 - **App limits on the PC**, starting with YouTube in the browser and as an installed web app. A prerequisite for shared app time.
 - **A report of app use on the PC**, kept by this application.
+- **Game controllers as a sign that somebody is there,** so that a game without sound does not pause the count of the time. Starting with Xbox controllers, which are easy to read, but also report the smallest movements while they lie on the desk.
 - **Choosing another account for the browser**, such as an existing one or the parent's own. See the known open issues in `PLAN.md`.
 - **Changing the rules on the PC.** The parent's app could edit the rules read from Google. This needs its own discussion first, as the two versions then have to be reconciled.
 

@@ -558,10 +558,10 @@ Rejected: the child's app first, as the riskier piece would come last. Until ste
 
 Split into two steps, each planned when the one before it is done:
 
-| Step | What                                                                                          | State   |
-| ---- | --------------------------------------------------------------------------------------------- | ------- |
-| 7.1  | [The daily limit](#step-71-the-daily-limit): read it correctly, count the time, warn and lock | Done    |
-| 7.2  | Pausing the count while nobody is at the PC, which the child's app reports                    | Outline |
+| Step | What                                                                                                     | State   |
+| ---- | -------------------------------------------------------------------------------------------------------- | ------- |
+| 7.1  | [The daily limit](#step-71-the-daily-limit): read it correctly, count the time, warn and lock            | Done    |
+| 7.2  | [Pausing the count](#step-72-pausing-the-count) while nobody is at the PC, which the child's app reports | Current |
 
 Until step 7.2, all time counts while the session is unlocked and in use.
 
@@ -638,6 +638,42 @@ Until step 7.2, all time counts while the session is unlocked and in use.
 - Updated: the READMEs, `AGENTS.md`, and the glossary with **Used time**: how long an account was in use since the day of the limit began.
 
 **Works when**, in the virtual machine, the PC locks when a limit for today is used up, a restart does not give any time back, and raising the limit in Family Link opens it again.
+
+### Step 7.2: pausing the count
+
+**Status:** approved on 2026-12-30.
+
+**Goal:** time in which nobody is at the PC does not use up the daily limit. Serves the pause in must-have 7 of the specification.
+
+**Decisions**
+
+- **When it pauses:** after 5 minutes without any sign of somebody. Those minutes still count. A sign is input with the mouse or keyboard, a sound that is really playing on any output, or a program that Windows lists as playing media. Each sign starts the 5 minutes over, so a short sound now and then keeps the count going.
+- **The setting** `pauseAfterMinutes` of `timing` in `settings.json`: 5, or 1 to 1440, or `null` for never.
+- **Who decides:** the child's app looks for signs every second, and tells the decider every 5 seconds whether somebody is there. It gets the setting with everything else that the decider tells it.
+- **The connection** goes both ways then. The app can only send one of two characters, for "here" and "away". Everything else is ignored, and nothing of it is kept or logged. The name stays random, and other accounts stay kept out.
+- **When in doubt, the time counts:** when the last report is older than 15 seconds by a clock that nobody can set, when the app does not run, or when it has just started. So ending the app gains nothing. With several sessions of one account in use, it only pauses when all of them report "away".
+- **A sign that Windows cannot read** counts as missing, and the others still count. Otherwise a PC without the media features of Windows would never pause.
+- **The child sees nothing special** when coming back, as the time left has simply not gone down. A pause is not logged either.
+- Bedtime, a parent's lock and bonus time do not change.
+
+**Limits**
+
+- Music that plays on while nobody is there counts, until it stops or the limit locks the PC. Accepted, as the child can lock the PC. Rejected: a longest time without input, as a long film would be partly free.
+- A controller is not a sign, so a game that is played with one and without sound pauses the count. An idea for later, see the specification. Not done now for Xbox controllers either: Windows also reports the smallest movements of their sticks, so one that lies on the desk could keep the count going, which would need a test with a real one.
+- A video that is muted in its player, in full screen, was not noticed in the spike. It pauses the count too.
+- The sound of another account, which plays on in the background, counts as a sign.
+- Accounts with locking off do not have the app, so all of their time counts.
+
+**Not proven yet:** the spike read the signs in a program that the user started. Here, the decider starts it. Notifications and muting work that way, so this probably does too, and the test in the virtual machine shows it.
+
+**Tests and documentation**
+
+- Without Windows: when "away" begins and ends with each kind of sign, a changed and a switched off setting, and a clock that is set. Counting with reports that stop, an app that ends or was just started, and two sessions. That a pause does not repeat a warning.
+- On Windows: that the real connection takes both characters and ignores everything else, that only the child's account and the decider have access, and that the real app can read all signs.
+- By hand in the virtual machine, with a prepared script that sets 1 minute: nobody there, a video with sound, music in the background, a paused video, and the app ended in the Task Manager.
+- Updated: the READMEs, and `AGENTS.md`, which says that nothing may depend on the child's app or trust it. The count is the one exception, which can only give time.
+
+**Works when**, in the virtual machine, the time left stops going down after the PC is left alone, and goes on with input or a video.
 
 ## Known open issues
 
