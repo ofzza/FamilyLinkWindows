@@ -100,7 +100,7 @@ There is no `.editorconfig` in this repository. Follow the surrounding code.
 - **xUnit v3 needs the Microsoft.Testing.Platform runner**, which `global.json` selects. Without it, `dotnet test` fails on the .NET 10 SDK. With it, the solution is passed as `--solution <path>`, not as a bare argument.
 - **Family Link keeps listing schedules as on after they are switched off.** `appliedTimeLimits` shows a device's bedtime and school time even then. Only a change for today, or else the weekly switch, says whether one applies.
 - **Google's answers are not documented, and are lists without names.** `src/FamilyLink.Reader/README.md` describes what is known. Anything unknown has to be refused with its place, never skipped, and never shown. `ChangedAnswerTests` replaces every part of an answer to make sure of it.
-- **Use `net10.0`, not `net10.0-windows`,** so that the tests also run on Ubuntu. Only the child's app is an exception. Code that needs Windows is marked with `SupportedOSPlatform`.
+- **Use `net10.0`, not `net10.0-windows`,** so that the tests also run on Ubuntu. Only the two apps are an exception. Code that needs Windows is marked with `SupportedOSPlatform`.
 - **`dotnet sln add` also adds the projects that a project refers to,** so it adds `DotNetSelfManagedService` to the solution. Remove it again.
 - **The version in `LastRules.cs` has to change with the form of the rules** in `FamilyLink.Core`. An old file would otherwise be read without what is new, and rules would be missing until the next read.
 - **The event log is readable by everybody on the PC,** a child included. The services never write ids, children, devices or anything from an answer there. Only the decider names Windows accounts.
@@ -111,12 +111,17 @@ There is no `.editorconfig` in this repository. Follow the surrounding code.
 - **Everything that the program keeps belongs into its own directories, and not into the registry.** That only holds what Windows itself looks up there: the name of the notifications, the source of the event log, and that the user of the reader is hidden.
 - **`Decision.Key` must not contain a time that moves,** such as the used time, or the event log would get an entry every few seconds.
 - **The used time is only touched when the rules are known.** Without them, nobody knows at which hour the day begins, and it would start from zero at midnight.
-- **No test may mute the PC,** so none may start the child's app with `--mute`. Tests use a stand-in for `IChildPrograms`.
+- **No test may mute the PC,** so none may start the child's app with `--mute`. Tests use a stand-in for `ISessionPrograms`.
 - **The child's app belongs to nobody but the child.** It runs with the child's rights, and the child can end or replace what it shows. Nothing may depend on it or trust it. The one exception is whether somebody is at the PC, which only pauses the count of the used time. The decider reads nothing but two characters from it, and without a report, the time counts.
-- **The build of `FamilyLinkWindows` puts the child's app into `child-app/`,** with a target in its project file and not with a `ProjectReference`, as the app needs Windows. Everything that works without Windows belongs into `FamilyLinkWindows.Messages`.
-- **`ChildAppNames.NotificationId` must not change,** as Windows keeps for it whether an account allows urgent notifications.
+- **The build of `FamilyLinkWindows` puts the apps into `child-app/` and `parent-app/`,** with a target in its project file and not with a `ProjectReference`, as they need Windows. Everything that works without Windows belongs into `FamilyLinkWindows.Messages` or `FamilyLinkWindows.Management`. The driver of the browser is left out of `parent-app/`, so the parent's app can never read Family Link itself.
+- **What a parent can do belongs into `FamilyLinkWindows.Management`,** and not into `Setup.cs` or a window, as `--setup` and the parent's app have to offer and refuse the same.
+- **Change settings only with `Settings.Change` or `InstalledReader`,** which read the file again first. The window for changes can be open for hours, and would otherwise undo what `--setup` or another parent has changed since.
+- **The parent's app without approval can only read.** Its pipe allows nothing else, and the decider must never read from it. Changes only happen in the window that Windows has approved.
+- **Who is at the PC is `SessionUser`, and not who runs the program,** as a parent with a standard account approves with the password of an administrator.
+- **`Notifications.cs` and `TrayIcon.cs` of the child's app are also compiled into the parent's app.** To look at the windows of that one, start it with `--check <folder>`, which draws them into pictures.
+- **`ChildAppNames.NotificationId` and `ParentAppNames.NotificationId` must not change,** as Windows keeps for it whether an account allows urgent notifications.
 - **No test may lock a session,** as that would disconnect whoever runs it. Tests use a stand-in for `IWindowsSessions`, and only list the real sessions.
-- **`--setup` has to work without Family Link and without the reader,** as that is when a parent has to give extra time, or keep the last known rules for longer. So neither may start the reader again: use `SaveForDecider`.
+- **`--setup` has to work without Family Link and without the reader,** as that is when a parent has to give extra time, or keep the last known rules for longer. So neither may start the reader again: use `ChangeForDecider`.
 - **Extra time is not bonus time.** Bonus time comes from Family Link and does not count as used time. Extra time is given on the PC, only puts off the lock, and counts. It stays in the settings after its end, so always ask `KnownRules.ExtraEnds`.
 - **While the rules are disabled, the used time is not known.** It is not counted then, so anything about the daily limit must not look as if it could be reached.
 - **App usage arrives late.** Settings and locks show up within seconds, but per-app usage has been seen to lag by about 40 minutes.

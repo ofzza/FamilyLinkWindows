@@ -1,11 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
-using System.Security.Principal;
 using FamilyLink.Reader;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
-using Ofzza.SelfManagedService;
 
 namespace FamilyLinkWindows;
 
@@ -31,7 +26,7 @@ internal static class SetupCommand
     using var data = DataDirectory.Open(DataDirectory.ByHand);
     var settings = Settings.Load(data.SettingsFile);
     await using var reader = ProgramSetup.CreateReader(settings, data);
-    return await AskAsync(settings, reader, s => s.Save(data.SettingsFile));
+    return await AskAsync(settings, reader, change => Settings.Change(data.SettingsFile, change));
   }
 
   private static async Task<bool> RunInstalledAsync()
@@ -40,7 +35,7 @@ internal static class SetupCommand
     {
       throw new SettingsException("The program is installed, so --setup needs administrator rights. Open a terminal as administrator and try again. Nothing was changed.");
     }
-    var directories = await FindDirectoriesAsync()
+    var directories = await Installation.FindDirectoriesAsync()
       ?? throw new SettingsException("The directories of the installed program cannot be found. Use --install to create them again.");
     using var data = DataDirectory.OfReader(directories.WorkingDirectory, directories.SharedDirectory);
     var settings = Settings.Load(data.SettingsFile);
@@ -52,41 +47,15 @@ internal static class SetupCommand
     {
       Console.WriteLine(problem);
     }
-    return await AskAsync(settings, reader, reader.Save, reader);
+    return await AskAsync(settings, reader, reader.Change, reader);
   }
 
-  private static async Task<bool> AskAsync(Settings settings, IFamilyLinkReader reader, Action<Settings> save, IInstalledProgram? installed = null)
+  private static async Task<bool> AskAsync(Settings settings, IFamilyLinkReader reader, Func<Func<Settings, Settings>, Settings> change, IInstalledProgram? installed = null)
   {
     // Windows shows nothing of what runs in session 0, which is also where SSH puts its commands.
     using var process = Process.GetCurrentProcess();
-    using var user = WindowsIdentity.GetCurrent();
-    var setup = new Setup(reader, new WindowsAccounts(), save, process.SessionId != 0,
-      TimeProvider.System, TimeZoneInfo.Local, TimeZoneInfo.GetSystemTimeZones(), Console.In, Console.Out, installed, user.User?.Value);
+    var setup = new Setup(reader, new WindowsAccounts(), change, process.SessionId != 0,
+      TimeProvider.System, TimeZoneInfo.Local, TimeZoneInfo.GetSystemTimeZones(), Console.In, Console.Out, installed, SessionUser.FindId());
     return await setup.RunAsync(settings, CancellationToken.None);
-  }
-
-  /// <summary>
-  /// Only the library knows where they are, and it only tells a program that runs. So this runs one for a moment that does
-  /// nothing.
-  /// </summary>
-  private static async Task<InstalledDirectories?> FindDirectoriesAsync()
-  {
-    InstalledDirectories? found = null;
-    await ServiceProgram.RunAsync(["--service", "reader"], ProgramSetup.Define((_, builder, service) =>
-    {
-      found = service.Installed;
-      builder.Logging.ClearProviders();
-      builder.Services.AddHostedService<EndAtOnce>();
-    }, runsNextToService: true));
-    return found;
-  }
-
-  private sealed class EndAtOnce(IHostApplicationLifetime lifetime) : BackgroundService
-  {
-    protected override Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-      lifetime.StopApplication();
-      return Task.CompletedTask;
-    }
   }
 }

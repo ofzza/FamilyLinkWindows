@@ -1,0 +1,44 @@
+<UserControl x:Class="FamilyLinkWindows.ParentApp.AccountCard" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:FamilyLinkWindows.ParentApp">
+  <Border Style="{StaticResource Card}">
+    <StackPanel>
+      <local:AccountView x:Name="View" />
+      <StackPanel x:Name="ExtraTime">
+        <TextBlock Style="{StaticResource Section}" Text="Extra time" />
+        <TextBlock x:Name="ExtraHint" Style="{StaticResource Hint}" />
+        <WrapPanel x:Name="ExtraButtons">
+          <Button x:Name="Quarter" Content="15 min" Margin="0,0,8,8" />
+          <Button x:Name="Half" Content="30 min" Margin="0,0,8,8" />
+          <Button x:Name="Hour" Content="1 hour" Margin="0,0,8,8" />
+          <Button x:Name="TwoHours" Content="2 hours" Margin="0,0,8,8" />
+        </WrapPanel>
+        <WrapPanel x:Name="OtherAmount">
+          <TextBlock Text="Or another amount, such as 45m or 1h 30m:" VerticalAlignment="Center" Margin="0,0,8,8" />
+          <TextBox x:Name="Amount" Width="100" Margin="0,0,8,8" />
+          <Button x:Name="Give" Content="Give" Margin="0,0,8,8" />
+        </WrapPanel>
+        <Button x:Name="EndExtra" Content="End the extra time" />
+      </StackPanel>
+      <Expander x:Name="Restrictions" Header="Restrictions" Margin="0,16,0,0">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Hint}" Text="Which rules of Family Link this PC applies." />
+          <CheckBox x:Name="ParentLock" Content="When a parent locks the device" />
+          <CheckBox x:Name="Bedtime" Content="Bedtime" />
+          <CheckBox x:Name="SchoolTime" Content="School time" />
+          <CheckBox x:Name="DailyLimit" Content="Daily limit" />
+        </StackPanel>
+      </Expander>
+      <Expander x:Name="Following" Header="Child and device" Margin="0,8,0,0">
+        <StackPanel>
+          <local:FollowForm x:Name="Follow" />
+          <WrapPanel>
+            <Button x:Name="SaveFollow" Content="Save" Margin="0,0,8,0" />
+            <Button x:Name="Remove" Content="Remove this account" />
+          </WrapPanel>
+        </StackPanel>
+      </Expander>
+    </StackPanel>
+  </Border>
+</UserControl>

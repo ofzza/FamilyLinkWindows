@@ -67,4 +67,33 @@ public sealed class SetupQuestionsTests
     Assert.Null(SetupQuestions.BeforeInstall(setup, hasDesktopRuntime: false));
     Assert.Contains("https://dotnet.microsoft.com/download/dotnet/10.0", output.ToString(), StringComparison.Ordinal);
   }
+
+  /// <summary>Only the first time, as a parent can have decided otherwise since. A child at the PC does not count.</summary>
+  [Fact]
+  public void WhoeverInstalls_GetsTheParentsApp()
+  {
+    var file = Path.Combine(Directory.CreateTempSubdirectory("FamilyLinkWindowsTests-").FullName, "settings.json");
+    var parent = new Named("S-1-5-21-1-1-1-1000", "parent");
+    try
+    {
+      new Settings { Assignments = [Samples.AnasPhone] }.Save(file);
+      Assert.Null(AppSetup.AddFirstParent(file, null));
+      Assert.Null(AppSetup.AddFirstParent(file, Samples.AnasPhone.Account));
+      Assert.Null(Settings.Load(file).Parents);
+
+      Assert.StartsWith("parent gets the parent's app", AppSetup.AddFirstParent(file, parent), StringComparison.Ordinal);
+      Assert.Equal([parent], Settings.Load(file).Parents!);
+      Assert.Null(AppSetup.AddFirstParent(file, parent with { Id = "S-1-5-21-1-1-1-1009" }));
+      Settings.Change(file, s => s.SetParent(parent, false));
+      Assert.Null(AppSetup.AddFirstParent(file, parent));
+
+      // The rest of the installation is fine.
+      File.WriteAllText(file, "nothing");
+      Assert.StartsWith("Nobody gets the parent's app yet.", AppSetup.AddFirstParent(file, parent), StringComparison.Ordinal);
+    }
+    finally
+    {
+      Directory.Delete(Path.GetDirectoryName(file)!, recursive: true);
+    }
+  }
 }

@@ -27,7 +27,7 @@ internal interface IWindowsSessions
 /// <param name="sessions">The sessions of Windows.</param>
 /// <param name="log">Where to report problems.</param>
 /// <param name="programs">Mutes the sound first, as programs go on in a disconnected session, or <see langword="null"/> to leave it on.</param>
-internal sealed class SessionLock(IWindowsSessions sessions, ILogger log, IChildPrograms? programs = null)
+internal sealed class SessionLock(IWindowsSessions sessions, ILogger log, ISessionPrograms? programs = null)
 {
   /// <summary>Muting fails without a desktop, so the lock waits for it. It normally takes a tenth of this.</summary>
   private static readonly TimeSpan LongestMute = TimeSpan.FromSeconds(1);

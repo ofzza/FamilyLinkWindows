@@ -8,18 +8,21 @@ using FamilyLinkWindows.Messages;
 
 namespace FamilyLinkWindows;
 
-/// <summary>The connection to one child's app. All that it can say is whether somebody is at the PC.</summary>
+/// <summary>The connection to one app. All that a child's app can say is whether somebody is at the PC, and a parent's app says nothing.</summary>
 [SupportedOSPlatform("windows")]
-internal sealed class ChildPipe : IDisposable
+internal sealed class AppPipe : IDisposable
 {
   private readonly NamedPipeServerStream _stream;
   private readonly CancellationTokenSource _ended = new();
 
   /// <summary>Only the latest state counts, so an app that does not read never fills this up or keeps the decider waiting.</summary>
-  private readonly Channel<ChildState> _latest = Channel.CreateBounded<ChildState>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest });
+  private readonly Channel<IAppState> _latest = Channel.CreateBounded<IAppState>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest });
 
   /// <summary>What the child can do with it, which does not include opening another one of the same name.</summary>
   internal const PipeAccessRights ChildRights = PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize;
+
+  /// <summary>A parent's app only reads. Changes need the approval of Windows, which this connection could get around.</summary>
+  internal const PipeAccessRights ParentRights = PipeAccessRights.Read | PipeAccessRights.Synchronize;
 
   /// <summary>More than enough for what the app sends between two looks.</summary>
   private const int ReceiveSize = 64;
@@ -33,25 +36,26 @@ internal sealed class ChildPipe : IDisposable
   public string Name { get; } = $"FamilyLinkWindows-{Guid.NewGuid():N}";
 
   /// <param name="account">Who can use it, by the security identifier.</param>
-  public ChildPipe(string account)
+  /// <param name="kind">Which app, as each may do something else.</param>
+  public AppPipe(string account, AppKind kind)
   {
     _stream = NamedPipeServerStreamAcl.Create(Name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
-      PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, ReceiveSize, 4096, Protect(account));
+      PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, ReceiveSize, 4096, Protect(account, kind));
     _ = ConnectAsync();
   }
 
   /// <summary>Whoever is not listed has no access.</summary>
-  internal static PipeSecurity Protect(string account)
+  internal static PipeSecurity Protect(string account, AppKind kind)
   {
     var security = new PipeSecurity();
     using var me = WindowsIdentity.GetCurrent();
     security.AddAccessRule(new(new SecurityIdentifier(WellKnownSidType.NetworkSid, null), PipeAccessRights.FullControl, AccessControlType.Deny));
     security.AddAccessRule(new(me.User!, PipeAccessRights.FullControl, AccessControlType.Allow));
-    security.AddAccessRule(new(new SecurityIdentifier(account), ChildRights, AccessControlType.Allow));
+    security.AddAccessRule(new(new SecurityIdentifier(account), kind == AppKind.Parent ? ParentRights : ChildRights, AccessControlType.Allow));
     return security;
   }
 
-  public void Send(ChildState state) => _latest.Writer.TryWrite(state);
+  public void Send(IAppState state) => _latest.Writer.TryWrite(state);
 
   public void Dispose()
   {

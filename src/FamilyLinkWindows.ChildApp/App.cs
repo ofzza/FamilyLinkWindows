@@ -15,7 +15,8 @@ internal sealed class App(string pipe, bool isNew) : Application
   private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(30);
 
   private readonly Warnings _warnings = new();
-  private readonly TrayIcon _icon = new();
+  private readonly TrayIcon _icon = new(Texts.AppName);
+  private readonly Notifications _notifications = new(ChildAppNames.NotificationId, Texts.AppName, isUrgent: true);
   private StateWindow? _window;
   private ChildState? _state;
 
@@ -25,13 +26,13 @@ internal sealed class App(string pipe, bool isNew) : Application
     var now = DateTimeOffset.Now;
     var state = new ChildState(true, now.AddMinutes(5), LockReason.Bedtime, now, now.AddHours(1));
     var app = new App("", isNew: false) { ThemeMode = Theme };
-    app._icon.Show(state, now);
+    app.ShowIcon(state, now);
     app._icon.Dispose();
     var window = new StateWindow();
     window.Show(state, now);
     var content = (UIElement)window.Content;
     content.Measure(new(1000, 1000));
-    Notifications.Create(Texts.First, "first", now.AddMinutes(1));
+    app._notifications.Create(Texts.First, "first", now.AddMinutes(1));
     _ = Signs.LastInput();
     _ = Sound.IsPlaying();
     return content.DesiredSize.Height > 0 ? 0 : 1;
@@ -76,7 +77,7 @@ internal sealed class App(string pipe, bool isNew) : Application
         _state = ChildState.Parse(line);
         if (isFirst && isNew)
         {
-          Notifications.Show(Texts.First, "first");
+          _notifications.Show(Texts.First, "first");
         }
         Refresh();
       }
@@ -126,10 +127,17 @@ internal sealed class App(string pipe, bool isNew) : Application
     var now = DateTimeOffset.Now;
     if (_warnings.Next(state, now) is { } text)
     {
-      Notifications.Show(text, "state", state.LocksAt);
+      _notifications.Show(text, "state", state.LocksAt);
     }
-    _icon.Show(state, now);
+    ShowIcon(state, now);
     _window?.Show(state, now);
+  }
+
+  /// <summary>Orange from the first warning on, and when a parent is needed.</summary>
+  private void ShowIcon(ChildState state, DateTimeOffset now)
+  {
+    var soon = TimeSpan.FromMinutes(state.Times.BeforeLock.DefaultIfEmpty(0).Max());
+    _icon.Show(Texts.Short(state, now), !state.IsAllowed || state.FailingSince is not null || state.LocksAt - now <= soon);
   }
 
   private void OpenWindow()

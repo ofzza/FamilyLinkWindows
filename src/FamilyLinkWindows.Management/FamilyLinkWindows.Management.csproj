@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Not net10.0-windows, so that the tests also run on other systems -->
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- Only the program and the parent's app use it, as if it was a part of them -->
+    <RootNamespace>FamilyLinkWindows</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FamilyLinkWindows" />
+    <InternalsVisibleTo Include="FamilyLinkWindows.ParentApp" />
+    <InternalsVisibleTo Include="FamilyLinkWindows.Management.Tests" />
+    <InternalsVisibleTo Include="FamilyLinkWindows.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FamilyLink.Core\FamilyLink.Core.csproj" />
+    <ProjectReference Include="..\FamilyLink.Reader\FamilyLink.Reader.csproj" />
+    <ProjectReference Include="..\FamilyLinkWindows.Messages\FamilyLinkWindows.Messages.csproj" />
+    <!-- A repository of its own, which has to be next to this one until it is published as a package -->
+    <ProjectReference Include="..\..\..\DotNetSelfManagedService\src\Ofzza.SelfManagedService\Ofzza.SelfManagedService.csproj" />
+  </ItemGroup>
+
+</Project>

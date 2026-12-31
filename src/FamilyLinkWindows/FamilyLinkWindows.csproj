@@ -17,26 +17,30 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\FamilyLink.Core\FamilyLink.Core.csproj" />
-    <ProjectReference Include="..\FamilyLink.Reader\FamilyLink.Reader.csproj" />
-    <ProjectReference Include="..\FamilyLinkWindows.Messages\FamilyLinkWindows.Messages.csproj" />
-    <!-- A repository of its own, which has to be next to this one until it is published as a package -->
-    <ProjectReference Include="..\..\..\DotNetSelfManagedService\src\Ofzza.SelfManagedService\Ofzza.SelfManagedService.csproj" />
+    <ProjectReference Include="..\FamilyLinkWindows.Management\FamilyLinkWindows.Management.csproj" />
   </ItemGroup>
 
-  <!-- The child's app is a program of its own, with its own list of libraries, so it goes into its own folder. A normal
-       reference is not possible, as it needs Windows and this project does not. Its files are only known once it is built,
-       so they are added right before the files to copy are collected. From there, they also get to the tests. -->
-  <Target Name="AddChildApp" BeforeTargets="AssignTargetPaths">
+  <!-- The apps of the child and of the parent are programs of their own, each with its own list of libraries, so they go
+       into folders of their own. A normal reference is not possible, as they need Windows and this project does not. Their
+       files are only known once they are built, so they are added right before the files to copy are collected. From there,
+       they also get to the tests. -->
+  <Target Name="AddApps" BeforeTargets="AssignTargetPaths">
     <MSBuild Projects="..\FamilyLinkWindows.ChildApp\FamilyLinkWindows.ChildApp.csproj" Properties="Configuration=$(Configuration)" RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained;PublishDir;OutputPath;NoBuild">
       <Output TaskParameter="TargetOutputs" ItemName="ChildAppOutput" />
     </MSBuild>
+    <MSBuild Projects="..\FamilyLinkWindows.ParentApp\FamilyLinkWindows.ParentApp.csproj" Properties="Configuration=$(Configuration)" RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained;PublishDir;OutputPath;NoBuild">
+      <Output TaskParameter="TargetOutputs" ItemName="ParentAppOutput" />
+    </MSBuild>
     <PropertyGroup>
       <ChildAppDirectory>@(ChildAppOutput->'%(RootDir)%(Directory)')</ChildAppDirectory>
+      <ParentAppDirectory>@(ParentAppOutput->'%(RootDir)%(Directory)')</ParentAppDirectory>
     </PropertyGroup>
     <ItemGroup>
       <ChildAppFile Include="$(ChildAppDirectory)**" />
       <None Include="@(ChildAppFile)" Link="child-app\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+      <!-- Without the driver of the browser, which comes from the library that reads Family Link. This app never does that -->
+      <ParentAppFile Include="$(ParentAppDirectory)**" Exclude="$(ParentAppDirectory).playwright\**;$(ParentAppDirectory)playwright.ps1" />
+      <None Include="@(ParentAppFile)" Link="parent-app\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
   </Target>
 

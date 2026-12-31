@@ -1,0 +1,38 @@
+<UserControl x:Class="FamilyLinkWindows.ParentApp.SettingsPage" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="12,16,16,12">
+      <Border Style="{StaticResource Card}">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Section}" Margin="0,0,0,8" Text="When the rules cannot be read" />
+          <TextBlock Style="{StaticResource Hint}" Text="For how many hours the last known rules apply. After that, the PC locks. Empty means unlimited." />
+          <TextBlock Text="Without a connection" />
+          <TextBox x:Name="Offline" Width="120" Margin="0,4,0,12" HorizontalAlignment="Left" />
+          <TextBlock Text="When a parent is needed, for example to sign in to Google" />
+          <TextBox x:Name="NeedsParent" Width="120" Margin="0,4,0,0" HorizontalAlignment="Left" />
+
+          <TextBlock Style="{StaticResource Section}" Text="Warnings" />
+          <TextBlock Style="{StaticResource Hint}" Text="How many minutes before a lock the child is warned, such as 15, 5, 1. Empty means never." />
+          <TextBox x:Name="Warnings" Width="200" HorizontalAlignment="Left" />
+
+          <TextBlock Style="{StaticResource Section}" Text="Daily limit" />
+          <TextBlock Style="{StaticResource Hint}" Text="After how many minutes without anybody at the PC the time stops counting. Empty means never." />
+          <TextBox x:Name="Pause" Width="120" HorizontalAlignment="Left" />
+
+          <TextBlock Style="{StaticResource Section}" Text="Time zone" />
+          <TextBlock Style="{StaticResource Hint}" Text="The hours in Family Link apply there, also when somebody changes the time zone of Windows." />
+          <ComboBox x:Name="Zone" HorizontalAlignment="Stretch" DisplayMemberPath="DisplayName" />
+          <Button x:Name="Save" Content="Save" Margin="0,20,0,0" />
+        </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Card}">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Section}" Margin="0,0,0,8" Text="Who gets this app" />
+          <TextBlock Style="{StaticResource Hint}" Text="These Windows accounts see the icon next to the clock. Changes always need the approval of an administrator. Applies at once." />
+          <StackPanel x:Name="Parents" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

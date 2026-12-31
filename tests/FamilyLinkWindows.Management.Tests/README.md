@@ -1,0 +1,17 @@
+# FamilyLinkWindows.Management.Tests
+
+Tests of [`FamilyLinkWindows.Management`](../../src/FamilyLinkWindows.Management/README.md). They use invented children and devices, and change nothing on the PC.
+
+| File                                                           |                                                                                                                                                                                         |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SettingsTests.cs`                                             | The settings file and its directory                                                                                                                                                     |
+| `LastRulesTests.cs`                                            | The file with the last known rules                                                                                                                                                      |
+| `DecisionTextTests.cs`                                         | How a decision is said in words                                                                                                                                                         |
+| `TimeInputTests.cs`                                            | How a parent can write an amount of time                                                                                                                                                |
+| `ParentStatesTests.cs`                                         | What the parent's app is told, with several accounts, disabled rules and problems                                                                                                       |
+| `ParentControlTests.cs`                                        | What the window for changes does and refuses, through real files, and whether the reader has to start again                                                                             |
+| `InstalledReaderTests.cs`                                      | Working with the installed reader, and signing in, with a failure at each step                                                                                                          |
+| `ReaderAccountTests.cs`                                        | Creating and removing the user of the reader, with a failure at each step                                                                                                               |
+| `WindowsReaderUserTests.cs`                                    | The task that Windows runs after uninstalling, without running it                                                                                                                       |
+| `WindowsAccountsTests.cs`, `SessionUserTests.cs`               | The real accounts of the PC, and who is at it. Windows only                                                                                                                             |
+| `FakeReader.cs`, `FakeWindows.cs`, `FakeTime.cs`, `Samples.cs` | Stand-ins for Family Link, for the user and the service, and for the clock, and what several tests use. [`FamilyLinkWindows.Tests`](../FamilyLinkWindows.Tests/README.md) uses them too |

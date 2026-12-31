@@ -10,7 +10,7 @@ using static FamilyLinkWindows.Tests.Samples;
 
 namespace FamilyLinkWindows.Tests;
 
-public sealed class ChildAppsTests
+public sealed class SessionAppsTests
 {
   private static readonly string Kid = AnasPhone.Account.Id;
   private static readonly ChildState Free = new(true, null, null, null, null);
@@ -18,12 +18,12 @@ public sealed class ChildAppsTests
   private readonly FakeSessions _sessions = new();
   private readonly FakePrograms _programs = new();
   private readonly FakeLog _log = new();
-  private readonly ChildApps _apps;
+  private readonly SessionApps _apps;
   private ChildState _state = Free;
 
-  public ChildAppsTests() => _apps = new(_sessions, _programs, _log);
+  public SessionAppsTests() => _apps = new(_sessions, _programs, _log);
 
-  private void Keep(DateTimeOffset now) => _apps.Keep(new Dictionary<string, (string, ChildState)>(StringComparer.OrdinalIgnoreCase) { [Kid] = ("kid", _state) }, now);
+  private void Keep(DateTimeOffset now) => _apps.Keep(new Dictionary<string, (string, IAppState)>(StringComparer.OrdinalIgnoreCase) { [Kid] = ("kid", _state) }, now);
 
   [Fact]
   public void OnlyTheAccountsThatCanBeLocked_GetTheApp_OnceTheyUseThePC()
@@ -60,9 +60,9 @@ public sealed class ChildAppsTests
     {
       for (var start = 0; start < 2; start++)
       {
-        using var apps = new ChildApps(_sessions, _programs, _log, new(_sessions, new(path), _log));
+        using var apps = new SessionApps(_sessions, _programs, _log, new(_sessions, new(path), _log));
         _sessions.InUse[1] = Kid;
-        apps.Keep(new Dictionary<string, (string, ChildState)>(StringComparer.OrdinalIgnoreCase) { [Kid] = ("kid", _state) }, At(18 + start));
+        apps.Keep(new Dictionary<string, (string, IAppState)>(StringComparer.OrdinalIgnoreCase) { [Kid] = ("kid", _state) }, At(18 + start));
       }
     }
     finally
@@ -128,7 +128,7 @@ public sealed class ChildAppsTests
   {
     _sessions.InUse[1] = Kid;
     Keep(At(18));
-    _apps.Keep(new Dictionary<string, (string, ChildState)>(), At(18, 1));
+    _apps.Keep(new Dictionary<string, (string, IAppState)>(), At(18, 1));
     Assert.True(_programs.Apps[0].IsDisposed);
 
     Keep(At(18, 2));
@@ -188,7 +188,7 @@ public sealed class ChildAppsTests
         Directory.CreateDirectory(Path.Combine(shared, "Microsoft.WindowsDesktop.App", version));
       }
 
-      Assert.Equal(expected, ChildAppSetup.HasDesktopRuntime(runtime + Path.DirectorySeparatorChar));
+      Assert.Equal(expected, AppSetup.HasDesktopRuntime(runtime + Path.DirectorySeparatorChar));
     }
     finally
     {
@@ -203,7 +203,7 @@ public sealed class ChildAppsTests
   {
     Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
     using var me = WindowsIdentity.GetCurrent();
-    using var pipe = new ChildPipe(me.User!.Value);
+    using var pipe = new AppPipe(me.User!.Value, AppKind.Child);
     // Nobody reads yet, so only the last one is worth sending.
     pipe.Send(Free);
     pipe.Send(Free with { LocksAt = At(21) });
@@ -226,8 +226,8 @@ public sealed class ChildAppsTests
   public async Task WhatTheAppReports_Arrives_AndEverythingElseIsIgnored()
   {
     Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
-    using var pipe = new ChildPipe(Kid);
-    await using var client = new NamedPipeClientStream(".", pipe.Name, ChildPipe.ChildRights, PipeOptions.Asynchronous, TokenImpersonationLevel.None, HandleInheritability.None);
+    using var pipe = new AppPipe(Kid, AppKind.Child);
+    await using var client = new NamedPipeClientStream(".", pipe.Name, AppPipe.ChildRights, PipeOptions.Asynchronous, TokenImpersonationLevel.None, HandleInheritability.None);
     await client.ConnectAsync(5000, TestContext.Current.CancellationToken);
     async Task WaitFor(bool isAway)
     {
@@ -297,6 +297,85 @@ public sealed class ChildAppsTests
     Assert.False(_apps.IsAway(1));
   }
 
+  private static readonly ParentState Nothing = new([], null, null);
+
+  private void Keep(DateTimeOffset now, params (string Id, string Name, IAppState State)[] accounts) =>
+    _apps.Keep(accounts.ToDictionary(a => a.Id, a => (a.Name, a.State), StringComparer.OrdinalIgnoreCase), now);
+
+  [Fact]
+  public void AParent_GetsTheOtherApp_WithoutTheFirstNotificationOfTheChild()
+  {
+    var parent = IvosPhone.Account.Id;
+    (_sessions.InUse[1], _sessions.InUse[2]) = (Kid, parent);
+    Keep(At(18), (Kid, "kid", Free), (parent, "parent", Nothing));
+    Keep(At(18, 1), (Kid, "kid", Free), (parent, "parent", new ParentState([], At(18), null)));
+    // The same again is not worth sending.
+    Keep(At(18, 2), (Kid, "kid", Free), (parent, "parent", new ParentState([], At(18), null)));
+
+    Assert.Equal([AppKind.Child, AppKind.Parent], _programs.Apps.Select(a => a.Kind));
+    Assert.Equal([Nothing, new([], At(18), null)], _programs.Apps[1].SentToParent);
+    Assert.False(_programs.Apps[1].IsNew);
+    Assert.Single(_programs.Apps[0].Sent);
+  }
+
+  /// <summary>Otherwise, a child would go on seeing what is meant for a parent.</summary>
+  [Fact]
+  public void AnAccountThatBecomesOneOfAChild_LosesTheParentsApp()
+  {
+    _sessions.InUse[1] = Kid;
+    Keep(At(18), (Kid, "kid", Nothing));
+    Keep(At(18, 1), (Kid, "kid", Free));
+
+    Assert.True(_programs.Apps[0].IsDisposed);
+    Assert.Equal(AppKind.Child, _programs.Apps[1].Kind);
+    Assert.False(_programs.Apps[1].IsDisposed);
+  }
+
+  /// <summary>A problem with one app must not keep a child from getting warnings.</summary>
+  [Fact]
+  public void WhenOneAppCannotBeStarted_TheOthersStillAre_AndEachProblemIsReportedOnce()
+  {
+    var parent = IvosPhone.Account.Id;
+    (_sessions.InUse[1], _sessions.InUse[2]) = (parent, Kid);
+    _programs.Fails = new(5);
+    _programs.FailsOnlyFor = AppKind.Parent;
+    for (var i = 0; i < 10; i++)
+    {
+      Keep(At(18).AddSeconds(i), (Kid, "kid", Free), (parent, "parent", Nothing));
+    }
+
+    Assert.Equal(AppKind.Child, Assert.Single(_programs.Apps).Kind);
+    Assert.StartsWith("The parent's app of parent cannot be started", Assert.Single(_log.Lines).Text, StringComparison.Ordinal);
+  }
+
+  /// <summary>Windows does not replace the folder of a program that still runs, and the update would fail.</summary>
+  [Fact]
+  public void WithTheDecider_TheWindowForChangesEndsToo()
+  {
+    _apps.Dispose();
+
+    Assert.Equal(1, _programs.ParentAppsEnded);
+  }
+
+  /// <summary>What a parent can change needs the approval of Windows, so nothing may get in this way.</summary>
+  [Fact]
+  [SupportedOSPlatform("windows")]
+  public async Task AParentsApp_CanOnlyRead()
+  {
+    Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
+    using var pipe = new AppPipe(Kid, AppKind.Parent);
+    pipe.Send(Nothing);
+    await using var client = new NamedPipeClientStream(".", pipe.Name, AppPipe.ParentRights, PipeOptions.Asynchronous, TokenImpersonationLevel.None, HandleInheritability.None);
+    await client.ConnectAsync(5000, TestContext.Current.CancellationToken);
+    using var reader = new StreamReader(client);
+
+    Assert.Equal(Nothing, ParentState.Parse((await reader.ReadLineAsync(TestContext.Current.CancellationToken))!));
+    Assert.False(client.CanWrite);
+    var rule = Assert.Single(AppPipe.Protect(Kid, AppKind.Parent).GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<PipeAccessRule>(), r => r.IdentityReference.Value == Kid);
+    Assert.False(rule.PipeAccessRights.HasFlag(PipeAccessRights.WriteData));
+    Assert.False(rule.PipeAccessRights.HasFlag(PipeAccessRights.CreateNewInstance));
+  }
+
   /// <summary>Everybody else on the PC is kept out, and the child cannot open another one of the same name.</summary>
   [Fact]
   [SupportedOSPlatform("windows")]
@@ -305,39 +384,54 @@ public sealed class ChildAppsTests
     Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
     using var me = WindowsIdentity.GetCurrent();
 
-    var rules = ChildPipe.Protect(Kid).GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<PipeAccessRule>()
+    var rules = AppPipe.Protect(Kid, AppKind.Child).GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<PipeAccessRule>()
       .Where(r => r.AccessControlType == AccessControlType.Allow).ToDictionary(r => r.IdentityReference.Value, r => r.PipeAccessRights);
 
     Assert.Equal(new[] { Kid, me.User!.Value }.Order(StringComparer.Ordinal), rules.Keys.Order(StringComparer.Ordinal));
-    Assert.Equal(ChildPipe.ChildRights, rules[Kid]);
-    Assert.False(ChildPipe.ChildRights.HasFlag(PipeAccessRights.CreateNewInstance));
+    Assert.Equal(AppPipe.ChildRights, rules[Kid]);
+    Assert.False(AppPipe.ChildRights.HasFlag(PipeAccessRights.CreateNewInstance));
   }
 
-  /// <summary>Creates the window, the icon and a notification of the real app, and shows none of them.</summary>
-  [Fact]
-  public async Task TheRealApp_CanCreateEverything()
+  /// <summary>Creates the windows, the icon and a notification of the real apps, and shows none of them.</summary>
+  [Theory]
+  [InlineData(ChildAppNames.Folder, ChildAppNames.FileName)]
+  [InlineData(ParentAppNames.Folder, ParentAppNames.FileName)]
+  public async Task TheRealApps_CanCreateEverything(string folder, string file)
   {
     Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
 
-    using var app = Process.Start(Path.Combine(AppContext.BaseDirectory, ChildAppNames.Folder, ChildAppNames.FileName), "--check");
+    using var app = Process.Start(Path.Combine(AppContext.BaseDirectory, folder, file), "--check");
     await app.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
 
     Assert.Equal(0, app.ExitCode);
   }
 }
 
-/// <summary>Stands in for the programs in the session of a child.</summary>
-internal sealed class FakePrograms : IChildPrograms
+/// <summary>Stands in for the programs in the sessions of others.</summary>
+internal sealed class FakePrograms : ISessionPrograms
 {
-  internal sealed class App(int session, bool isNew) : IChildApp
+  internal sealed class App(int session, AppKind kind, bool isNew) : ISessionApp
   {
+    public AppKind Kind => kind;
     public bool IsNew => isNew;
     public int Session => session;
     public List<ChildState> Sent { get; } = [];
+    public List<ParentState> SentToParent { get; } = [];
     public bool HasEnded { get; set; }
     public bool IsDisposed { get; private set; }
     public bool IsAway { get; set; }
-    public void Send(ChildState state) => Sent.Add(state);
+    public void Send(IAppState state)
+    {
+      if (state is ParentState parent)
+      {
+        SentToParent.Add(parent);
+      }
+      else
+      {
+        Sent.Add((ChildState)state);
+      }
+    }
+
     public void Dispose() => IsDisposed = true;
   }
 
@@ -345,19 +439,26 @@ internal sealed class FakePrograms : IChildPrograms
   public int Starts { get; private set; }
   public Win32Exception? Fails { get; set; }
 
+  /// <summary>Only this one fails, or both when <see langword="null"/>.</summary>
+  public AppKind? FailsOnlyFor { get; set; }
+
   /// <summary>Which sessions were muted, and whether that works.</summary>
   public List<int> Muted { get; } = [];
   public bool CanMute { get; set; } = true;
   public Action OnMute { get; set; } = () => { };
 
-  public IChildApp Start(int session, string account, bool isNew)
+  /// <summary>How often the windows of parents were ended.</summary>
+  public int ParentAppsEnded { get; private set; }
+  public void EndParentApps() => ParentAppsEnded++;
+
+  public ISessionApp Start(int session, string account, AppKind kind, bool isNew)
   {
     Starts++;
-    if (Fails is not null)
+    if (Fails is not null && (FailsOnlyFor ?? kind) == kind)
     {
       throw Fails;
     }
-    Apps.Add(new(session, isNew));
+    Apps.Add(new(session, kind, isNew));
     return Apps[^1];
   }
 

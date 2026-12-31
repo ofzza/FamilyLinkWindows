@@ -7,7 +7,7 @@ public sealed class ProgramTests
 {
   internal static async Task<(int ExitCode, string Output)> Run(params string[] arguments)
   {
-    var library = typeof(Settings).Assembly.Location;
+    var library = typeof(SetupCommand).Assembly.Location;
     // On Windows, it only manages itself when it is started as people start it.
     var start = new ProcessStartInfo(OperatingSystem.IsWindows() ? Path.ChangeExtension(library, ".exe") : "dotnet")
     {

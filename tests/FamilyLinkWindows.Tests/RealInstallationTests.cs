@@ -15,7 +15,10 @@ namespace FamilyLinkWindows.Tests;
 public sealed class RealInstallationTests
 {
   private static readonly string Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "FamilyLinkWindows");
-  private static readonly string ChildApp = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "FamilyLinkWindows", ChildAppNames.Folder, ChildAppNames.FileName);
+  private static readonly string Program = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "FamilyLinkWindows");
+  private static readonly string ParentApp = Path.Combine(Program, ParentAppNames.Folder, ParentAppNames.FileName);
+  private static readonly string[] Apps = [Path.Combine(Program, ChildAppNames.Folder, ChildAppNames.FileName), ParentApp];
+  private static readonly string SettingsFile = Path.Combine(Data, "shared", "settings.json");
   private static readonly string LastRulesFile = Path.Combine(Data, "main", "last-rules.json");
   private static readonly DeciderFile Decider = new(Path.Combine(Data, "main", "decider.json"));
   private readonly WindowsReaderUser _user = new();
@@ -50,6 +53,22 @@ public sealed class RealInstallationTests
       await Task.Delay(1000, TestContext.Current.CancellationToken);
     }
     throw new TimeoutException("The reader has not reported.");
+  }
+
+  /// <summary>Waits until the parent's app runs, or does not. Without anybody at the PC, it never does.</summary>
+  private static async Task WaitForParentApp(bool runs)
+  {
+    for (var i = 0; i < 60; i++)
+    {
+      var processes = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(ParentApp));
+      Array.ForEach(processes, p => p.Dispose());
+      if (processes.Length > 0 == runs)
+      {
+        return;
+      }
+      await Task.Delay(1000, TestContext.Current.CancellationToken);
+    }
+    throw new TimeoutException($"The parent's app {(runs ? "does not run" : "still runs")}.");
   }
 
   private static Task<string> Events() => RunWindows("wevtutil.exe", "qe", "Application", "/q:*[System[Provider[@Name='FamilyLinkWindows']]]", "/f:text");
@@ -92,14 +111,19 @@ public sealed class RealInstallationTests
       await WaitForEvent("Nobody has signed in");
       await WaitForEvent("The decider has started");
       Assert.True(HasNotifications());
-      Assert.True(File.Exists(ChildApp));
+      Assert.All(Apps, a => Assert.True(File.Exists(a)));
       await Run("FamilyLinkWindows.decider is installed: running.", 0, "--status");
+      // Whoever installs it gets the parent's app, but nobody has to be at a machine of GitHub.
+      var parent = SessionUser.Find();
+      TestContext.Current.TestOutputHelper?.WriteLine($"Somebody is at the PC: {parent is not null}");
+      Assert.Equal(parent is null ? null : [parent], Settings.Load(SettingsFile).Parents);
+      await WaitForParentApp(runs: parent is not null);
 
       // Nobody has this account, so nobody is locked, but the decider has to look at every session.
       await Run("FamilyLinkWindows.reader", 0, "--stop");
       start = DateTimeOffset.UtcNow;
       var assignment = new Assignment(new("S-1-5-21-1-1-1-1001", "test-account"), new("c", "test-child"), new("d", "test-device")) { Enabled = true };
-      new Settings { TimeZone = "Europe/Zagreb", Assignments = [assignment] }.Save(Path.Combine(Data, "shared", "settings.json"));
+      new Settings { TimeZone = "Europe/Zagreb", Assignments = [assignment], Parents = parent is null ? null : [parent] }.Save(SettingsFile);
       new LastRules(LastRulesFile).Save(
         new Dictionary<Assignment, KnownRules> { [assignment] = new(new() { Action = new ParentAction.Lock(start) }, start) },
         new(start, null, new Dictionary<Assignment, ReadFailure>()));
@@ -110,9 +134,11 @@ public sealed class RealInstallationTests
       await Run("Updated FamilyLinkWindows.decider", 0, "--install");
       Assert.Equal(user, _user.Find());
       Assert.True(HasNotifications());
-      Assert.True(File.Exists(ChildApp));
+      Assert.All(Apps, a => Assert.True(File.Exists(a)));
       await WaitForEvent("The screen time rules are enabled for test-account.");
       await WaitForEvent("test-account: locked by a parent");
+      // An update ends the app, as its files could not be replaced, and it comes back.
+      await WaitForParentApp(runs: parent is not null);
       // A failure would show up at the first look at the sessions, right after that.
       await Task.Delay(2000, TestContext.Current.CancellationToken);
       Assert.DoesNotContain("cannot be listed", await Events(), StringComparison.Ordinal);
@@ -127,11 +153,12 @@ public sealed class RealInstallationTests
 
       await Run("The Google sign-in is deleted.", 0, "--uninstall");
       Assert.False(WindowsReaderService.IsInstalled);
+      await WaitForParentApp(runs: false);
       Assert.False(HasNotifications());
-      Assert.False(File.Exists(ChildApp));
+      Assert.All(Apps, a => Assert.False(File.Exists(a)));
       await Run("FamilyLinkWindows.decider is not installed.", 0, "--status");
       Assert.False(Directory.Exists(Path.Combine(Data, "main")));
-      Assert.True(File.Exists(Path.Combine(Data, "shared", "settings.json")));
+      Assert.True(File.Exists(SettingsFile));
       Assert.Null(Registry.LocalMachine.OpenSubKey(WindowsReaderUser.EventSource));
       await AssertUserIsGoneOrWaits();
 
@@ -154,8 +181,11 @@ public sealed class RealInstallationTests
 
   private static bool HasNotifications()
   {
-    using var key = Registry.LocalMachine.OpenSubKey(ChildAppSetup.NotificationKey);
-    return key is not null;
+    return AppSetup.Notifications.All(n =>
+    {
+      using var key = Registry.LocalMachine.OpenSubKey(n.Key);
+      return key is not null;
+    });
   }
 
   private static bool IsHidden()

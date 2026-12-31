@@ -72,7 +72,8 @@ public sealed class SettingsTests : IDisposable
               "dailyLimit": true
             }
           }
-        ]
+        ],
+        "parents": null
       }
       """.ReplaceLineEndings("\n"), System.IO.File.ReadAllText(File).ReplaceLineEndings("\n"));
   }
@@ -172,6 +173,68 @@ public sealed class SettingsTests : IDisposable
   [Fact]
   public void AnAccount_CanOnlyBeSetUpOnce() =>
     Assert.Throws<SettingsException>(() => new Settings { Assignments = [Samples.AnasPhone, Samples.AnasPhone with { Child = new("child-ivo", "Ivo") }] }.Save(File));
+
+  private static readonly Named Parent = new("S-1-5-21-1-1-1-1000", "parent");
+
+  /// <summary>A file from before the parent's app existed.</summary>
+  [Fact]
+  public void WithoutParents_NobodyHasDecidedAboutThem()
+  {
+    System.IO.File.WriteAllText(File, """{ "timeZone": "Europe/Zagreb" }""");
+
+    Assert.Null(Settings.Load(File).Parents);
+  }
+
+  [Fact]
+  public void TheParentsApp_CanBeGivenAndTakenAway()
+  {
+    var settings = new Settings { Assignments = [Samples.AnasPhone] }.SetParent(Parent, true).SetParent(Parent with { Id = Parent.Id.ToLowerInvariant() }, true);
+    settings.Save(File);
+
+    Assert.Equal(Parent.Name, Assert.Single(Settings.Load(File).Parents!).Name);
+    // Nobody is different from not decided yet, as the next installation would add somebody.
+    Assert.Empty(settings.SetParent(Parent, false).Parents!);
+  }
+
+  /// <summary>The app names the family, and a child would see all of it.</summary>
+  [Fact]
+  public void AnAccountOfAChild_NeverGetsTheParentsApp()
+  {
+    var settings = new Settings { Assignments = [Samples.AnasPhone] };
+
+    Assert.Empty(settings.SetParent(Samples.AnasPhone.Account, true).Parents!);
+    Assert.Empty(new Settings().SetParent(Samples.AnasPhone.Account, true).Add(Samples.AnasPhone).Parents!);
+    Assert.Contains("belongs to a child", Assert.Throws<SettingsException>(() => (settings with { Parents = [Samples.AnasPhone.Account] }).Save(File)).Message, StringComparison.Ordinal);
+    Assert.Contains("more than once", Assert.Throws<SettingsException>(() => (settings with { Parents = [Parent, Parent] }).Save(File)).Message, StringComparison.Ordinal);
+  }
+
+  /// <summary>A window can be open for hours, and must not bring back what was there before.</summary>
+  [Fact]
+  public void AChange_KeepsWhatSomebodyElseHasChanged()
+  {
+    new Settings { Assignments = [Samples.AnasPhone, Samples.IvosPhone] }.Save(File);
+    var seen = Settings.Load(File);
+    Settings.Change(File, s => s with { ReadEveryMinutes = 9 });
+    Settings.Change(File, s => s.With(Samples.IvosPhone.Account.Id, a => a with { Enabled = true }));
+
+    var changed = Settings.Change(File, s => s.With(seen.Assignments[0].Account.Id, a => a with { Enabled = true }));
+
+    Assert.Equal((9, true, true), (changed.ReadEveryMinutes, changed.Assignments[0].Enabled, changed.Assignments[1].Enabled));
+    Assert.Equal(changed.Assignments, Settings.Load(File).Assignments);
+    // It can also be gone by now.
+    Settings.Change(File, s => s.Remove(Samples.AnasPhone.Account.Id));
+    Assert.Equal("ivo", Assert.Single(Settings.Change(File, s => s.With(Samples.AnasPhone.Account.Id, a => a with { Enabled = true })).Assignments).Account.Name);
+  }
+
+  [Fact]
+  public void AChangeThatMakesNoSense_IsNotSaved()
+  {
+    new Settings { ReadEveryMinutes = 9 }.Save(File);
+
+    Assert.Throws<SettingsException>(() => Settings.Change(File, s => s with { ReadEveryMinutes = 0 }));
+
+    Assert.Equal(9, Settings.Load(File).ReadEveryMinutes);
+  }
 
   /// <summary>Two browsers cannot share a sign-in, so --setup has to wait until the dry run has ended.</summary>
   [Fact]

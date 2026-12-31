@@ -7,22 +7,23 @@ using FamilyLinkWindows.Messages;
 
 namespace FamilyLinkWindows;
 
-/// <summary>Starts the child's app from the program's own folder, which a child cannot change. Needs full rights.</summary>
+/// <summary>Starts the apps from the program's own folder, which a child cannot change. Needs full rights.</summary>
 [SupportedOSPlatform("windows")]
-internal sealed class WindowsChildPrograms : IChildPrograms
+internal sealed class WindowsSessionPrograms : ISessionPrograms
 {
   private const uint CreateUnicodeEnvironment = 0x400;
   private const int NoSuchUser = 1317;
 
-  private static readonly string Program = Path.Combine(AppContext.BaseDirectory, ChildAppNames.Folder, ChildAppNames.FileName);
+  private static readonly string ChildProgram = Path.Combine(AppContext.BaseDirectory, ChildAppNames.Folder, ChildAppNames.FileName);
+  private static readonly string ParentProgram = Path.Combine(AppContext.BaseDirectory, ParentAppNames.Folder, ParentAppNames.FileName);
 
-  private sealed class ChildApp(Process process, ChildPipe pipe) : IChildApp
+  private sealed class SessionApp(Process process, AppPipe pipe) : ISessionApp
   {
     public bool HasEnded => process.HasExited;
 
     public bool IsAway => pipe.Report.IsAway;
 
-    public void Send(ChildState state) => pipe.Send(state);
+    public void Send(IAppState state) => pipe.Send(state);
 
     public void Dispose()
     {
@@ -32,12 +33,12 @@ internal sealed class WindowsChildPrograms : IChildPrograms
     }
   }
 
-  public IChildApp Start(int session, string account, bool isNew)
+  public ISessionApp Start(int session, string account, AppKind kind, bool isNew)
   {
-    var pipe = new ChildPipe(account);
+    var pipe = new AppPipe(account, kind);
     try
     {
-      return new ChildApp(Start(session, account, $"--pipe {pipe.Name}{(isNew ? " --welcome" : "")}"), pipe);
+      return new SessionApp(Start(session, account, kind == AppKind.Parent ? ParentProgram : ChildProgram, $"--pipe {pipe.Name}{(isNew ? " --welcome" : "")}"), pipe);
     }
     catch
     {
@@ -48,13 +49,41 @@ internal sealed class WindowsChildPrograms : IChildPrograms
 
   public bool Mute(int session, string account, TimeSpan longest)
   {
-    using var process = Start(session, account, "--mute");
+    using var process = Start(session, account, ChildProgram, "--mute");
     if (process.WaitForExit(longest))
     {
       return process.ExitCode == 0;
     }
     End(process);
     return false;
+  }
+
+  public void EndParentApps()
+  {
+    foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(ParentProgram)))
+    {
+      using (process)
+      {
+        if (IsFrom(process, ParentProgram))
+        {
+          End(process);
+        }
+      }
+    }
+  }
+
+  /// <summary>Another program can have the same name.</summary>
+  private static bool IsFrom(Process process, string program)
+  {
+    try
+    {
+      return string.Equals(process.MainModule?.FileName, program, StringComparison.OrdinalIgnoreCase);
+    }
+    catch (Exception e) when (e is InvalidOperationException or Win32Exception)
+    {
+      // It has ended, or belongs to Windows.
+      return false;
+    }
   }
 
   private static void End(Process process)
@@ -71,7 +100,7 @@ internal sealed class WindowsChildPrograms : IChildPrograms
     }
   }
 
-  private static Process Start(int session, string account, string arguments)
+  private static Process Start(int session, string account, string program, string arguments)
   {
     if (!WTSQueryUserToken(session, out var token))
     {
@@ -93,8 +122,8 @@ internal sealed class WindowsChildPrograms : IChildPrograms
         throw new Win32Exception();
       }
       var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>(), Desktop = @"winsta0\default" };
-      var command = $"\"{Program}\" {arguments}\0".ToCharArray();
-      if (!CreateProcessAsUserW(token, Program, command, 0, 0, false, CreateUnicodeEnvironment, environment, Path.GetDirectoryName(Program), ref startup, out var started))
+      var command = $"\"{program}\" {arguments}\0".ToCharArray();
+      if (!CreateProcessAsUserW(token, program, command, 0, 0, false, CreateUnicodeEnvironment, environment, Path.GetDirectoryName(program), ref startup, out var started))
       {
         throw new Win32Exception();
       }
@@ -107,7 +136,7 @@ internal sealed class WindowsChildPrograms : IChildPrograms
       }
       catch (ArgumentException e)
       {
-        throw new Win32Exception($"The child's app has ended at once: {e.Message}");
+        throw new Win32Exception($"It has ended at once: {e.Message}");
       }
       finally
       {

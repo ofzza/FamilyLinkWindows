@@ -18,7 +18,7 @@ internal sealed class SetupQuestions(ReaderAccount account, TextReader? input)
     }
     if (!hasDesktopRuntime)
     {
-      setup.Output.WriteLine(ChildAppSetup.DesktopRuntimeIsMissing);
+      setup.Output.WriteLine(AppSetup.DesktopRuntimeIsMissing);
       return null;
     }
     return setup.Arguments;

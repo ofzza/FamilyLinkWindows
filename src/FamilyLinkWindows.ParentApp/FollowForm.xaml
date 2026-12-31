@@ -1,0 +1,10 @@
+<UserControl x:Class="FamilyLinkWindows.ParentApp.FollowForm" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StackPanel>
+    <TextBlock Text="Child in Family Link" />
+    <ComboBox x:Name="Child" Margin="0,4,0,12" HorizontalAlignment="Stretch" DisplayMemberPath="Text" />
+    <TextBlock Text="Device whose rules the PC applies" />
+    <ComboBox x:Name="Device" Margin="0,4,0,12" HorizontalAlignment="Stretch" DisplayMemberPath="Name" />
+  </StackPanel>
+</UserControl>

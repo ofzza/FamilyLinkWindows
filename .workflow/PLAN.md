@@ -17,7 +17,7 @@ Each part tests an assumption or gives something usable, and the riskiest assump
 | 3   | [`DotNetSelfManagedService`](#part-3-dotnetselfmanagedservice): service or command line, install, uninstall, start, stop, restart, status                       | A reusable base for the service                                              | Done    |
 | 4   | [Service in dry run](#part-4-service-in-dry-run): configurable account, child and device, read rules, saved for offline use, log of what it would do            | First real version, safe to leave running                                    | Done    |
 | 5   | [Locking](#part-5-locking) for the parent's locks, downtime and school time, with warnings, the grace period and the child's app                                | First usable version                                                         | Done    |
-| 6   | [Parent's app](#part-6-parents-app): more time in `--setup` first, then state, settings, Google sign-in and more time in a window                               | Settings without editing files                                               | Current |
+| 6   | [Parent's app](#part-6-parents-app): more time in `--setup` first, then state, settings, Google sign-in and more time in a window                               | Settings without editing files                                               | Done    |
 | 7   | [Time on the PC and the daily limit](#part-7-time-on-the-pc-and-the-daily-limit)                                                                                | The daily limit works                                                        | Done    |
 | 8   | [Ask a parent](#part-8-ask-a-parent), with a PIN                                                                                                                | A parent can grant time and extend the grace period from the child's session | Dropped |
 
@@ -554,17 +554,17 @@ Rejected: the child's app first, as the riskier piece would come last. Until ste
 
 ## Part 6: Parent's app
 
-**Status:** chosen on 2026-12-31, after part 8 was dropped.
+**Status:** done on 2026-12-31. Chosen after part 8 was dropped.
 
 **Goal:** a parent sees the state of the PC, changes the settings and gives more time without editing files. Serves must-haves 12, 19, 20, 22 and 23 of the specification.
 
 Split into steps, each planned when the one before it is done:
 
-| Step | What                                                                                                        | State   |
-| ---- | ----------------------------------------------------------------------------------------------------------- | ------- |
-| 6.1  | [More time](#step-61-more-time-in---setup), and disabling and enabling the rules, in `--setup`              | Done    |
-| 6.2  | [What the child sees](#step-62-what-the-child-sees): the time left first, and another icon                  | Done    |
-| 6.3  | [The parent's app](#step-63-the-parents-app): state, more time, settings and the Google sign-in in a window | Current |
+| Step | What                                                                                                        | State |
+| ---- | ----------------------------------------------------------------------------------------------------------- | ----- |
+| 6.1  | [More time](#step-61-more-time-in---setup), and disabling and enabling the rules, in `--setup`              | Done  |
+| 6.2  | [What the child sees](#step-62-what-the-child-sees): the time left first, and another icon                  | Done  |
+| 6.3  | [The parent's app](#step-63-the-parents-app): state, more time, settings and the Google sign-in in a window | Done  |
 
 `--setup` comes first, as it is small and can be tried on its own, and the parent's app then only needs a window for what already works.
 
@@ -640,7 +640,7 @@ It comes from the try of step 6.1: "until 17:31" and "10 minutes left today" in 
 
 ### Step 6.3: the parent's app
 
-**Status:** approved on 2026-12-31.
+**Status:** done on 2026-12-31. Tried in the virtual machine, together with step 6.2.
 
 **Goal:** a parent sees the state of the PC next to the clock, and does everything there that `--setup` can do, and most of what only `settings.json` could. Serves must-haves 4, 5, 12, 19, 20, 22 and 23 of the specification.
 
@@ -683,9 +683,13 @@ It comes from the try of step 6.1: "until 17:31" and "10 minutes left today" in 
 - Anybody at the PC can use an approved window that was left open.
 - Installing, updating and removing the program stay on the command line.
 
-**Not proven yet**
+**Proven in the virtual machine** on 2026-12-31: Windows asks for approval when an app asks for it that a service has started. The fallback, a normal startup entry, was not needed.
 
-- That Windows asks for approval when an app asks for it that a service has started. The virtual machine shows it. If it does not work, the app gets a normal startup entry instead, and the rest stays.
+**Added while building it**
+
+- The notification waits for 3 minutes, as a short problem goes away by itself.
+- While the rules cannot be read because of the sign-in, the page for the children has a button that leads to it.
+- `--check <folder>` draws every window of the app into a picture, with an invented family.
 
 **Order of work,** with one checkpoint at the end: the library, without any change in behaviour. The shared changes for `--setup`. The list of parents and starting the app. The icon and the first window. The approved window. The documentation.
 

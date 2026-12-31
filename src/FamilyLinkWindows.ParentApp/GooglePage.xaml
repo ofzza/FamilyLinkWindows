@@ -1,0 +1,24 @@
+<UserControl x:Class="FamilyLinkWindows.ParentApp.GooglePage" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="12,16,16,12">
+      <Border Style="{StaticResource Card}">
+        <StackPanel>
+          <TextBlock x:Name="Reading" TextWrapping="Wrap" FontWeight="SemiBold" />
+          <TextBlock x:Name="Family" TextWrapping="Wrap" Margin="0,8,0,0" />
+          <TextBlock Style="{StaticResource Section}" Text="Sign-in" />
+          <TextBlock Style="{StaticResource Hint}" Text="A browser window opens, only for this program. Sign in to Google as the parent, check that you see your children, and then close that window. The old sign-in is forgotten, so this is also the way to use another account." />
+          <Button x:Name="SignIn" Content="Sign in to Google" />
+        </StackPanel>
+      </Border>
+      <Border x:Name="BrowserSection" Style="{StaticResource Card}">
+        <StackPanel>
+          <TextBlock Style="{StaticResource Section}" Margin="0,0,0,8" Text="Browser" />
+          <TextBlock Style="{StaticResource Hint}" Text="It reads Family Link in the background. Each one needs a sign-in of its own." />
+          <ComboBox x:Name="Browser" Width="200" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

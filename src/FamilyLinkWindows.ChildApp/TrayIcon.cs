@@ -1,10 +1,10 @@
 using System.Drawing;
 using System.Windows.Forms;
-using FamilyLinkWindows.Messages;
 
 namespace FamilyLinkWindows.ChildApp;
 
-/// <summary>The icon next to the clock of Windows. It turns orange from the first warning on, and when a parent is needed.</summary>
+/// <summary>The icon next to the clock of Windows, blue or orange. The parent's app uses it too.</summary>
+/// <remarks>Windows shows <see cref="LongestText"/> characters at most.</remarks>
 internal sealed class TrayIcon : IDisposable
 {
   private const int LongestText = 127;
@@ -15,10 +15,11 @@ internal sealed class TrayIcon : IDisposable
 
   public event Action? Clicked;
 
-  public TrayIcon()
+  /// <param name="name">What the menu calls the app.</param>
+  public TrayIcon(string name)
   {
     _icon = new() { Icon = _normal, ContextMenuStrip = new() };
-    _icon.ContextMenuStrip.Items.Add(Texts.AppName, null, (_, _) => Clicked?.Invoke());
+    _icon.ContextMenuStrip.Items.Add(name, null, (_, _) => Clicked?.Invoke());
     _icon.MouseClick += (_, e) =>
     {
       if (e.Button == MouseButtons.Left)
@@ -28,11 +29,11 @@ internal sealed class TrayIcon : IDisposable
     };
   }
 
-  public void Show(ChildState state, DateTimeOffset now)
+  /// <param name="text">What it says when the mouse is over it.</param>
+  /// <param name="needsAttention">Whether it is orange.</param>
+  public void Show(string text, bool needsAttention)
   {
-    var soon = TimeSpan.FromMinutes(state.Times.BeforeLock.DefaultIfEmpty(0).Max());
-    _icon.Icon = !state.IsAllowed || state.FailingSince is not null || state.LocksAt - now <= soon ? _attention : _normal;
-    var text = Texts.Short(state, now);
+    _icon.Icon = needsAttention ? _attention : _normal;
     _icon.Text = text.Length > LongestText ? text[..LongestText] : text;
     _icon.Visible = true;
   }

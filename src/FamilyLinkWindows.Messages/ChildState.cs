@@ -27,7 +27,7 @@ public enum LockReason
 /// <param name="Reason">Why it is locked, or will be at that time.</param>
 /// <param name="FailingSince">Since when the rules cannot be read, or <see langword="null"/> when that works.</param>
 /// <param name="GraceEnds">When it locks because of that, or <see langword="null"/> when it never does.</param>
-public sealed record ChildState(bool IsAllowed, DateTimeOffset? LocksAt, LockReason? Reason, DateTimeOffset? FailingSince, DateTimeOffset? GraceEnds)
+public sealed record ChildState(bool IsAllowed, DateTimeOffset? LocksAt, LockReason? Reason, DateTimeOffset? FailingSince, DateTimeOffset? GraceEnds) : IAppState
 {
   /// <summary>How many minutes of the daily limit are left today, or <see langword="null"/> when none applies.</summary>
   public int? MinutesLeft { get; init; }
@@ -43,14 +43,13 @@ public sealed record ChildState(bool IsAllowed, DateTimeOffset? LocksAt, LockRea
 
   public WarningTimes Times { get; init; } = WarningTimes.Default;
 
-  private static readonly JsonSerializerOptions Format = new(JsonSerializerDefaults.Web)
+  internal static readonly JsonSerializerOptions Format = new(JsonSerializerDefaults.Web)
   {
     Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     RespectRequiredConstructorParameters = true,
     RespectNullableAnnotations = true,
   };
 
-  /// <summary>One line of text, for the connection between both programs.</summary>
   public string ToLine() => JsonSerializer.Serialize(this, Format);
 
   /// <exception cref="JsonException">It is something else.</exception>

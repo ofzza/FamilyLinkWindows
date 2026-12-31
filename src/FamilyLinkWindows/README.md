@@ -10,24 +10,24 @@ FamilyLinkWindows.exe --uninstall          # remove them and the Google sign-in,
 FamilyLinkWindows.exe --uninstall --purge  # remove everything
 ```
 
-`--setup` works in the terminal. Only signing in to Google opens a window, a browser that is used for nothing else. That needs somebody at the PC. It can be repeated at any time, to add, change or remove a Windows account, or to sign in again. What runs by hand has to be ended first.
+`--setup` works in the terminal. For the installed program, [the parent's app](#the-parents-app) does the same in a window. Only signing in to Google opens a window from `--setup`, a browser that is used for nothing else. That needs somebody at the PC. It can be repeated at any time, to add, change or remove a Windows account, or to sign in again. What runs by hand has to be ended first.
 
 ## The installed services
 
 `--install` creates the services `FamilyLinkWindows.reader` and `FamilyLinkWindows.decider`, and a Windows user `FamilyLinkWindows` for the reader. That is a standard user with a random password that nobody knows, and it is not offered on the sign-in screen. The reader runs a hidden browser as this user, so that a child's account cannot reach the Google sign-in. An update keeps the user, the sign-in and the settings.
 
-After installing, use `--setup` **in a terminal with administrator rights**. It then sets up the installed program instead of what runs by hand, and says what applies now, how the last read went and whether the decider runs. The two have settings and a sign-in of their own.
+After installing, use the icon of [the parent's app](#the-parents-app) next to the clock, or `--setup` **in a terminal with administrator rights**. That then sets up the installed program instead of what runs by hand, and says what applies now, how the last read went and whether the decider runs. The two have settings and a sign-in of their own.
 
 - **Signing in always starts from scratch.** Windows needs the user's password to open the window, so the user gets a new one each time, which makes the old sign-in unreadable.
-- **The .NET Desktop Runtime** has to be on the PC for the child's app. `--install` changes nothing when it is missing, and says where to get it.
-- **After most changes**, `--setup` starts the reader again. The decider notices changes within a few seconds.
+- **The .NET Desktop Runtime** has to be on the PC for the apps. `--install` changes nothing when it is missing, and says where to get it.
+- **After changes of whom and what to read**, the reader starts again. The decider notices all changes within a few seconds.
 - **The event log of Windows** (Event Viewer > Windows Logs > Application, source `FamilyLinkWindows`) says when reading fails and works again, when the reader falls silent, and whenever the decision for an account changes, such as when extra time begins. It also says when the rules are enabled or disabled. Everybody can read it, so it only names Windows accounts, and never the child or the device.
 - **`--uninstall`** always deletes the Google sign-in. Windows usually only lets go of the user's folder after a restart. The user is switched off until then, and a task deletes both and itself at the next start of Windows. If the user `FamilyLinkWindows` is still there afterwards, use `--uninstall` again.
 - **A user of that name that this program has not created** is never changed, and stops the installation.
 
 ## Locking
 
-Nothing locks until a parent **enables the screen time rules** for a Windows account, in `--setup` of the installed program. **Disabling** them again takes one choice, without a question, and works within a few seconds. The account stays set up. Until the rules are enabled again:
+Nothing locks until a parent **enables the screen time rules** for a Windows account, in the parent's app or in `--setup` of the installed program. Both offer and refuse the same, so `--setup` below stands for both. **Disabling** them again takes one choice, without a question, and works within a few seconds. The account stays set up. Until the rules are enabled again:
 
 - nothing locks the account, not even a parent's lock in Family Link,
 - no time is counted, and the used time stays as it was. When the rules are enabled again on the same day, the count goes on from there,
@@ -40,7 +40,7 @@ When the rules do not allow using the PC, the decider disconnects the session of
 
 - **The sound is muted first**, as programs go on playing. That is done once, when the lock begins, and covers every sound output that is connected then, for everybody who uses the PC. The program never switches it on again, but Windows can, for example when a remote session connects to a new sound output. An account that is locked in the background, while somebody else uses the PC, is not muted.
 - **Nothing stays locked by itself.** When the decider is stopped or removed, everybody can sign in again.
-- **Whoever runs `--setup` cannot enable the rules for their own account**, so that the only administrator of a PC is never locked out. Two administrators can still lock each other. Windows' safe mode is the way out, as the program does not run there.
+- **Whoever is at the PC cannot enable the rules for their own account**, also when another administrator approves, so that the only administrator of a PC is never locked out. Two administrators can still lock each other. Windows' safe mode is the way out, as the program does not run there.
 
 ### Extra time
 
@@ -76,6 +76,26 @@ While the rules are enabled for a Windows account, the decider runs [the child's
 - **While the rules cannot be read**, it asks the child to get a parent, after 30 minutes and then every hour. When the grace period is unlimited, only its window says so.
 - **It learns nothing about the family.** The decider only tells it when and why the PC locks, and how much time is left today, through a connection that only this account can use. All that the app can tell the decider is whether somebody is at the PC.
 
+## The parent's app
+
+The decider also runs [the parent's app](../FamilyLinkWindows.ParentApp/README.md), in the session of each Windows account that is set as a parent. An icon next to the clock names the time that each child has left, and turns orange when a parent is needed. A notification says so too. A click on the icon opens a window with the state of every account, how reading Family Link goes, and what to do when it does not work.
+
+Its buttons with a shield open the window for changes. Windows asks for the approval of an administrator then, and not again until that window is closed. So close it before a child uses the same Windows account. It has three pages:
+
+- **Children**: extra time, enabling and disabling the rules, which restrictions apply, whom an account follows, adding and removing accounts, and keeping the last known rules for longer.
+- **Settings**: both grace periods, the warnings, the pause of the count, the time zone, and who gets the app.
+- **Google**: signing in, again or with another account, and the browser.
+
+What else there is to know:
+
+- **Whoever installs this version first gets the app**, if that account does not belong to a child. The window for changes and `--setup` can give it to others, and take it away. A standard account can have it too, and then needs the password of an administrator for changes. Over SSH, nobody gets it.
+- **An account of a child never gets it.** Adding a parent's account as one of a child takes it away.
+- **Without approval, it can only read.** The connection lets only this account read, and the decider reads nothing from it.
+- **While the decider does not run, there is no icon.** `--setup` still works then, and `--status` says what is wrong.
+- **An update ends the app and its window**, as Windows does not replace files that are in use. The app comes back by itself.
+- **The used time can be a minute old** in the window for changes, as the decider only saves it that often.
+- **Only in the file** are how often the services work, how often the child is asked to get a parent, and how long the reader may take to start. See the [settings](#settings).
+
 ## When the rules cannot be read
 
 The last known rules keep applying, and it tries again every minute. This grace period starts with the first failed read. Starting the program or the PC again changes nothing about it. When it ends, the PC locks until the rules can be read again.
@@ -99,7 +119,7 @@ Rules that were never read restrict nothing.
 
 Other standard accounts of the PC cannot read either place, and the second one needs administrator rights. **Do not share them:** `browser-edge` or `browser-chrome` holds the Google sign-in. To remove what was used by hand, delete its directory.
 
-`settings.json` is written by `--setup`, and can be changed by hand while the program is not running. For the installed program, use `--restart` afterwards, as only the decider notices such a change by itself:
+`settings.json` is written by `--setup` and by the parent's app, and can be changed by hand while the program is not running. For the installed program, use `--restart` afterwards, as only the decider notices such a change by itself:
 
 | Setting            |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -112,8 +132,9 @@ Other standard accounts of the PC cannot read either place, and the second one n
 | `enabled`          | In an assignment: whether the rules apply. Off, and only used by the installed program                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `extraTime`        | In an assignment: the extra time that was given last, `givenAt` and `until`, or `null`. Set by `--setup`, and at most 2 days long                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `enforce`          | In an assignment: which restrictions apply. `parentLock`, `bedtime` and `dailyLimit` are on, and `schoolTime` is off                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `parents`          | The Windows accounts that get the parent's app, or `null` until this version is installed by somebody at the PC                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
-`last-rules.json` holds the last known rules, and `family.json` the children with their addresses and devices, for `--setup`. Neither is meant to be changed by hand. A file that cannot be used is replaced at the next read. The reader notes every attempt to read in `last-rules.json`, also a failed one, so that the decider can tell when it has stopped. Settings from a version that had `lock` instead of `enabled` are refused. Rename it in the file, or set everything up again.
+`last-rules.json` holds the last known rules, and `family.json` the children with their addresses and devices, for `--setup` and the parent's app. Neither is meant to be changed by hand. A file that cannot be used is replaced at the next read. The reader notes every attempt to read in `last-rules.json`, also a failed one, so that the decider can tell when it has stopped. Settings from a version that had `lock` instead of `enabled` are refused. Rename it in the file, or set everything up again.
 
 `decider.json` holds the used time of each account, and whether the child's app has run there before. The decider saves it every minute, and counts from zero when it cannot be used. By hand, nothing is counted, and the daily limit is only shown.
 
@@ -121,34 +142,23 @@ Accounts of a domain or a company are not offered.
 
 ## Layout
 
-| File                      |                                                                                         |
-| ------------------------- | --------------------------------------------------------------------------------------- |
-| `Program.cs`              | Decides between `--setup` and everything else                                           |
-| `ProgramSetup.cs`         | Describes the program to the library, and starts its services                           |
-| `SetupCommand.cs`         | Runs `--setup`, for the installed program or for what runs by hand                      |
-| `Setup.cs`                | Asks the parent whom to follow, and offers extra time and the switch for the rules      |
-| `SetupQuestions.cs`       | What is asked before installing and uninstalling                                        |
-| `Settings.cs`             | The settings file, and which restrictions apply                                         |
-| `DataDirectory.cs`        | Where everything is kept, for one running copy at a time                                |
-| `RulesTracker.cs`         | Reads the rules, and keeps the last known ones when that fails                          |
-| `LastRules.cs`            | Keeps the last known rules in a file, and how the last read went                        |
-| `FamilyFile.cs`           | Keeps the children and their devices in a file                                          |
-| `ReaderLoop.cs`           | The work of the reader                                                                  |
-| `InstalledReader.cs`      | Lets `--setup` work with the installed reader, and sign in for it                       |
-| `ReaderAccount.cs`        | The steps to create and to remove the Windows user of the reader                        |
-| `WindowsReaderUser.cs`    | What Windows does for them: the user, its folder, the task, the event log               |
-| `WindowsReaderService.cs` | Starts and stops the service, and opens the window to sign in                           |
-| `DeciderLoop.cs`          | The work of the decider, and what it reports                                            |
-| `Decisions.cs`            | Decides for one account, from the rules and the last report                             |
-| `UsedTime.cs`             | Counts the time on the PC, and keeps it in a file                                       |
-| `SessionLock.cs`          | Keeps accounts out of their sessions                                                    |
-| `WindowsSessions.cs`      | Lists and disconnects the sessions of Windows                                           |
-| `ChildApps.cs`            | Keeps the child's app running, and tells it what applies                                |
-| `WindowsChildPrograms.cs` | Starts it in the session of the child, with the child's rights                          |
-| `AwayReport.cs`           | What the app reports about whether somebody is at the PC, and how long that is believed |
-| `ChildPipe.cs`            | The connection to it                                                                    |
-| `ChildAppSetup.cs`        | What it needs on a PC: the .NET Desktop Runtime, and a name for its notifications       |
-| `TimeInput.cs`            | Understands an amount of time, such as `1h 30m`                                         |
-| `ConsoleLog.cs`           | Shows what the services report when they run by hand                                    |
-| `DecisionText.cs`         | Says in words what the PC does, or would do                                             |
-| `WindowsAccounts.cs`      | Lists the accounts of the PC                                                            |
+What the parent's app needs too, such as the settings, is in [`FamilyLinkWindows.Management`](../FamilyLinkWindows.Management/README.md).
+
+| File                        |                                                                                                         |
+| --------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `Program.cs`                | Decides between `--setup` and everything else                                                           |
+| `ProgramSetup.cs`           | Starts the services, and says what else to do when installing                                           |
+| `SetupCommand.cs`           | Runs `--setup`, for the installed program or for what runs by hand                                      |
+| `Setup.cs`                  | Asks the parent whom to follow, and offers extra time and the switch for the rules                      |
+| `SetupQuestions.cs`         | What is asked before installing and uninstalling                                                        |
+| `ReaderLoop.cs`             | The work of the reader                                                                                  |
+| `DeciderLoop.cs`            | The work of the decider, and what it reports                                                            |
+| `UsedTime.cs`               | Counts the time on the PC                                                                               |
+| `SessionLock.cs`            | Keeps accounts out of their sessions                                                                    |
+| `WindowsSessions.cs`        | Lists and disconnects the sessions of Windows                                                           |
+| `SessionApps.cs`            | Keeps the apps of the children and of the parents running, and tells them what applies                  |
+| `WindowsSessionPrograms.cs` | Starts them in the sessions of their accounts, with the rights of these                                 |
+| `AwayReport.cs`             | What the child's app reports about whether somebody is at the PC, and how long that is believed         |
+| `AppPipe.cs`                | The connection to an app                                                                                |
+| `AppSetup.cs`               | What the apps need on a PC: the .NET Desktop Runtime, names for their notifications, and a first parent |
+| `ConsoleLog.cs`             | Shows what the services report when they run by hand                                                    |

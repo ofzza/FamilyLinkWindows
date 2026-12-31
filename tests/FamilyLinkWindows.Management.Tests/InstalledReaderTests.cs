@@ -80,7 +80,7 @@ public sealed class InstalledReaderTests : IDisposable
     Report();
     _windows.OnStart = () => Report(rules: new() { Action = new ParentAction.Lock(At(12)) });
 
-    _reader.Save(new() { TimeZone = Zagreb.Id, Assignments = [AnasPhone] });
+    _reader.Change(_ => new() { TimeZone = Zagreb.Id, Assignments = [AnasPhone] });
 
     Assert.Equal(["stop", "start"], _windows.Steps);
     Assert.Single(Settings.Load(_data.SettingsFile).Assignments);
@@ -136,7 +136,7 @@ public sealed class InstalledReaderTests : IDisposable
   public async Task AReaderThatDoesNotReport_IsNotWaitedForForever()
   {
     Report();
-    _reader.Save(new() { TimeZone = Zagreb.Id });
+    _reader.Change(_ => new() { TimeZone = Zagreb.Id });
 
     Assert.Contains("has not reported within 2 minutes", (await Assert.ThrowsAsync<FamilyLinkException>(ReadRules)).Message, StringComparison.Ordinal);
     Assert.Equal("The reader is running, and has not reported yet.", _reader.Status(Zagreb));
@@ -180,7 +180,7 @@ public sealed class InstalledReaderTests : IDisposable
     Assert.False(_reader.FindState(settings, AnasPhone).IsAllowed);
     _windows.Steps.Clear();
     Assert.True(_reader.FindState(settings, AnasPhone with { ExtraTime = new(At(18), At(19)) }).IsAllowed);
-    _reader.SaveForDecider(settings with { GracePeriod = new() { ExtendedUntil = At(20) } });
+    _reader.ChangeForDecider(_ => settings with { GracePeriod = new() { ExtendedUntil = At(20) } });
 
     Assert.Equal(At(20), Settings.Load(_data.SettingsFile).GracePeriod.ExtendedUntil);
     Assert.Empty(_windows.Steps);
@@ -266,32 +266,5 @@ public sealed class InstalledReaderTests : IDisposable
     await Assert.ThrowsAsync<FamilyLinkException>(() => _reader.SignInAsync(startOver: false, Token));
 
     Assert.Empty(_windows.Steps);
-  }
-
-  /// <summary>All questions of <c>--setup</c>, from an empty installation on.</summary>
-  [Fact]
-  public async Task Setup_WorksFromStartToEnd()
-  {
-    Report(general: new(ReadProblem.SignedOut, "Nobody has signed in to Google yet."), family: false);
-    _windows.OnStart = () => Report();
-    var output = new StringWriter();
-    var accounts = new OneAccount();
-    var setup = new Setup(_reader, accounts, _reader.Save, canOpenWindow: true, new FakeTime(At(18), At(19), _stop), Zagreb, [Zagreb],
-      new StringReader("y\ny\n1\n1\n1\n\n0"), output, _reader);
-
-    Assert.True(await setup.RunAsync(new(), Token));
-
-    var saved = Settings.Load(_data.SettingsFile);
-    Assert.Equal(Zagreb.Id, saved.TimeZone);
-    Assert.Equal("ana-phone", Assert.Single(saved.Assignments).FollowedDevice.Id);
-    Assert.Contains("18:00  kid follows Phone 1: allowed, and nothing is planned.", output.ToString(), StringComparison.Ordinal);
-    Assert.Contains("  Now for kid: allowed, and nothing is planned.", output.ToString(), StringComparison.Ordinal);
-    Assert.Contains("  The decider is running.", output.ToString(), StringComparison.Ordinal);
-    Assert.Contains("  The last read at 2026-12-25 17:", output.ToString(), StringComparison.Ordinal);
-  }
-
-  private sealed class OneAccount : IWindowsAccounts
-  {
-    public IReadOnlyList<WindowsAccount> List() => [new("S-1-5-21-1-1-1-1001", "kid", null, IsAdministrator: false)];
   }
 }

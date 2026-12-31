@@ -30,12 +30,17 @@ public sealed class SetupTests
     public bool IsWelcomed(Assignment assignment) => HasRunBefore;
     public DateTimeOffset? FindGraceEnd(Settings settings) => GraceEnd;
     public ScreenTimeUsage FindUsage(Assignment assignment, DateOnly day) => new(TimeSpan.FromMinutes(45));
-    public void SaveForDecider(Settings settings) => test._saved = settings;
+    public Settings ChangeForDecider(Func<Settings, Settings> change) => test.Change(change);
   }
 
   private readonly FakeReader _reader = new();
   private readonly StringWriter _output = new();
   private Settings? _saved;
+
+  /// <summary>What is in the file, which something else can change meanwhile.</summary>
+  private Settings _current = new();
+
+  private Settings Change(Func<Settings, Settings> change) => _current = _saved = change(_current);
 
   private string Output => _output.ToString();
 
@@ -43,7 +48,8 @@ public sealed class SetupTests
   private async Task<bool> Run(Settings settings, bool canOpenWindow, params string[] answers)
   {
     using var stop = new CancellationTokenSource();
-    var setup = new Setup(_reader, new FakeAccounts(), s => _saved = s, canOpenWindow, new FakeTime(At(18), At(19), stop), Zagreb, Zones,
+    _current = settings;
+    var setup = new Setup(_reader, new FakeAccounts(), Change, canOpenWindow, new FakeTime(At(18), At(19), stop), Zagreb, Zones,
       new StringReader(string.Join('\n', answers)), _output);
     return await setup.RunAsync(settings, TestContext.Current.CancellationToken);
   }
@@ -54,7 +60,8 @@ public sealed class SetupTests
     _saved = null;
     _output.GetStringBuilder().Clear();
     using var stop = new CancellationTokenSource();
-    var setup = new Setup(_reader, new FakeAccounts(), s => _saved = s, true, new FakeTime(At(18), At(19), stop), Zagreb, Zones,
+    _current = settings;
+    var setup = new Setup(_reader, new FakeAccounts(), Change, true, new FakeTime(At(18), At(19), stop), Zagreb, Zones,
       new StringReader(string.Join('\n', answers)), _output, installed, "s-1-5-21-1-1-1-1000");
     return await setup.RunAsync(settings, TestContext.Current.CancellationToken);
   }
@@ -521,5 +528,38 @@ public sealed class SetupTests
 
     // Nothing is set up yet, so there is nothing to change either.
     Assert.False(await RunInstalled(new(this), Empty, noSignIn));
+  }
+
+  /// <summary>The other accounts than those of children. Choosing one changes it.</summary>
+  [Fact]
+  public async Task AParent_ChoosesWhoGetsTheParentsApp()
+  {
+    var last = "9";
+    await RunInstalled(new(this), WithAnasPhone, "99", "0");
+    foreach (var line in Output.Split(Environment.NewLine).Where(l => l.Contains("Choose who gets the parent's app", StringComparison.Ordinal)))
+    {
+      last = line.Trim().Split(' ')[0];
+    }
+
+    await RunInstalled(new(this), WithAnasPhone, last, "1", "0", "0");
+    Assert.Equal("parent", Assert.Single(_saved!.Parents!).Name);
+    Assert.Contains("  1  parent, an administrator: does not get it", Output, StringComparison.Ordinal);
+    Assert.Contains("  1  parent, an administrator: gets it", Output, StringComparison.Ordinal);
+    Assert.DoesNotContain("kid (Ana Example): does not get it", Output, StringComparison.Ordinal);
+
+    await RunInstalled(new(this), _saved, last, "1", "0", "0");
+    Assert.Empty(_saved!.Parents!);
+  }
+
+  /// <summary>The parent's app can change something while the menu is open.</summary>
+  [Fact]
+  public async Task WhatSomethingElseHasChanged_Stays()
+  {
+    _reader.OnList = () => _current = _current with { ReadEveryMinutes = 33 };
+
+    await RunInstalled(new(this), WithAnasPhone with { Assignments = [AnasPhone with { Enabled = false }] }, "1", "0");
+
+    Assert.True(_saved!.Assignments[0].Enabled);
+    Assert.Equal(33, _saved.ReadEveryMinutes);
   }
 }

@@ -1,0 +1,19 @@
+<UserControl x:Class="FamilyLinkWindows.ParentApp.AccountView" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StackPanel>
+    <DockPanel>
+      <!-- Next to the name only, so that everything below has the full width -->
+      <ContentControl x:Name="Beside" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="12,0,0,0" Focusable="False" />
+      <StackPanel>
+        <TextBlock x:Name="AccountName" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock x:Name="Follows" Opacity="0.7" TextWrapping="Wrap" />
+      </StackPanel>
+    </DockPanel>
+    <TextBlock x:Name="Headline" Margin="0,8,0,0" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
+    <TextBlock x:Name="Below" Margin="0,4,0,0" TextWrapping="Wrap" />
+    <Expander x:Name="More" Margin="0,12,0,0">
+      <TextBlock x:Name="Breakdown" TextWrapping="Wrap" />
+    </Expander>
+  </StackPanel>
+</UserControl>

@@ -17,6 +17,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The same stand-ins and samples as for the library -->
+    <Compile Include="..\FamilyLinkWindows.Management.Tests\Fake*.cs" />
+    <Compile Include="..\FamilyLinkWindows.Management.Tests\Samples.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\FamilyLinkWindows\FamilyLinkWindows.csproj" />
   </ItemGroup>
 

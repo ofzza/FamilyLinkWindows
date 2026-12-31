@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace FamilyLinkWindows.Messages;
 
-/// <summary>Everything that the child can read. All in one place, so that another language can be added.</summary>
+/// <summary>Everything that the child can read. All in one place, so that another language can be added. <see cref="ParentTexts"/> uses some of it.</summary>
 public static class Texts
 {
   private static readonly CultureInfo Language = CultureInfo.InvariantCulture;
@@ -55,7 +55,7 @@ public static class Texts
   }
 
   /// <summary>Further ahead than a day, an amount of time says less than the day.</summary>
-  private static bool LocksSoon(ChildState state, DateTimeOffset now) => state.IsAllowed && state.LocksAt - now <= TimeSpan.FromDays(1);
+  internal static bool LocksSoon(ChildState state, DateTimeOffset now) => state.IsAllowed && state.LocksAt - now <= TimeSpan.FromDays(1);
 
   /// <summary>Rounded up, so that there is never nothing left while the PC can still be used.</summary>
   private static int MinutesUntil(DateTimeOffset at, DateTimeOffset now) => Math.Max(1, (int)Math.Ceiling((at - now).TotalMinutes));
@@ -105,7 +105,7 @@ public static class Texts
   private static string At(DateTimeOffset at, DateTimeOffset now) => (IsSoon(at, now) ? "at " : "on ") + Clock(at, now);
 
   /// <summary>Leaves out the day for today and the coming morning, when nobody would take it for another day.</summary>
-  private static string Clock(DateTimeOffset at, DateTimeOffset now) =>
+  internal static string Clock(DateTimeOffset at, DateTimeOffset now) =>
     at.ToString(IsSoon(at, now) ? "HH:mm" : Days(at, now) < 7 ? "dddd HH:mm" : "d MMMM HH:mm", Language);
 
   private static bool IsSoon(DateTimeOffset at, DateTimeOffset now) =>

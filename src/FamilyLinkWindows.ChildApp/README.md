@@ -18,12 +18,12 @@ It decides nothing. It reports whether somebody is at the PC, as the decider can
 
 ## Layout
 
-| File                                      |                                                               |
-| ----------------------------------------- | ------------------------------------------------------------- |
-| `Program.cs`                              | Decides between the three ways to start it                    |
-| `App.cs`                                  | Reads what the decider sends, and keeps everything up to date |
-| `StateWindow.xaml`, `StateWindow.xaml.cs` | The window                                                    |
-| `TrayIcon.cs`                             | The icon next to the clock                                    |
-| `Notifications.cs`                        | Shows notifications of Windows                                |
-| `Sound.cs`                                | Mutes the PC, and tells whether there is a sound              |
-| `Signs.cs`                                | Finds signs of somebody at the PC: input, sound and media     |
+| File                                      |                                                                |
+| ----------------------------------------- | -------------------------------------------------------------- |
+| `Program.cs`                              | Decides between the three ways to start it                     |
+| `App.cs`                                  | Reads what the decider sends, and keeps everything up to date  |
+| `StateWindow.xaml`, `StateWindow.xaml.cs` | The window                                                     |
+| `TrayIcon.cs`                             | The icon next to the clock, also of the parent's app           |
+| `Notifications.cs`                        | Shows notifications of Windows, also those of the parent's app |
+| `Sound.cs`                                | Mutes the PC, and tells whether there is a sound               |
+| `Signs.cs`                                | Finds signs of somebody at the PC: input, sound and media      |

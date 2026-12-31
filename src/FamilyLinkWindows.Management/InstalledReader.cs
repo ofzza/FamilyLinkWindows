@@ -45,9 +45,10 @@ internal interface IInstalledProgram
   /// <summary>How long the account was in use on that day, as the decider has last saved it.</summary>
   ScreenTimeUsage FindUsage(Assignment assignment, DateOnly day);
 
-  /// <summary>Saves what only the decider needs, which notices it by itself. This also works while the reader does not.</summary>
+  /// <summary>Changes what only the decider needs, which notices it by itself. This also works while the reader does not.</summary>
+  /// <returns>The changed settings.</returns>
   /// <exception cref="SettingsException">The settings cannot be saved.</exception>
-  void SaveForDecider(Settings settings);
+  Settings ChangeForDecider(Func<Settings, Settings> change);
 }
 
 /// <summary>
@@ -116,7 +117,22 @@ internal sealed class InstalledReader(DataDirectory data, IReaderService service
     return settings.Assignments.Max(a => Decisions(settings).FindGraceEnd(a, report, time.GetUtcNow()));
   }
 
-  public void SaveForDecider(Settings settings) => settings.Save(data.SettingsFile);
+  public Settings ChangeForDecider(Func<Settings, Settings> change) => Settings.Change(data.SettingsFile, change);
+
+  /// <summary>What the parent's app shows, as the decider sees it. The used time can be a minute old, as it is only saved that often.</summary>
+  public ParentState FindParentState(Settings settings)
+  {
+    var now = time.GetUtcNow();
+    var report = _lastRules.TryRead();
+    var timeZone = settings.FindTimeZone() ?? TimeZoneInfo.Local;
+    var decisions = new Decisions(settings, timeZone, DateTimeOffset.MinValue, canLock: true);
+    // Right after a start, there is only an old report, which says nothing.
+    var isWaiting = report is null || report.At == _outdated;
+    var state = ParentStates.Create(settings, report, !isWaiting && decisions.IsSilent(report, now), timeZone, a => Decide(decisions, a, report, now).State);
+    return !service.IsRunning ? state with { Problem = NotRunning } : isWaiting ? state with { ReadAt = null, Problem = null } : state;
+  }
+
+  private static ReadingProblem NotRunning { get; } = new("The reader is not running. The event log of Windows may say why.", NeedsParent: true, NeedsSignIn: false);
 
   /// <summary>Without extra time for the start, as nobody knows here when the decider has started.</summary>
   private static Decisions Decisions(Settings settings) => new(settings, settings.FindTimeZone()!, DateTimeOffset.MinValue, canLock: true);
@@ -142,13 +158,18 @@ internal sealed class InstalledReader(DataDirectory data, IReaderService service
     }
   }
 
-  /// <summary>Saves the settings, and lets the reader use them.</summary>
+  /// <summary>Changes the settings, and lets the reader use them.</summary>
+  /// <returns>The changed settings.</returns>
   /// <exception cref="SettingsException">They cannot be saved, or the reader does not start again.</exception>
-  public void Save(Settings settings)
+  public Settings Change(Func<Settings, Settings> change)
   {
-    settings.Save(data.SettingsFile);
+    var changed = Settings.Change(data.SettingsFile, change);
     Restart();
+    return changed;
   }
+
+  /// <returns>The children that the reader has found, or <see langword="null"/> when it was never able to read them.</returns>
+  public IReadOnlyList<Child>? FindChildren() => _family.Load();
 
   public async Task<IReadOnlyList<Child>> ListChildrenAsync(CancellationToken cancellationToken = default)
   {

@@ -13,14 +13,11 @@ namespace FamilyLinkWindows;
 [SupportedOSPlatform("windows")]
 internal static class ProgramSetup
 {
-  private const string Reader = "reader";
-  private const string Decider = "decider";
-
   public static Task<int> RunAsync(string[] args)
   {
     var account = new ReaderAccount(new WindowsReaderUser());
     var questions = new SetupQuestions(account, Console.IsInputRedirected ? null : Console.In);
-    return ServiceProgram.RunAsync(args, Define((name, builder, service) => Configure(name, builder, service, args)) with
+    return ServiceProgram.RunAsync(args, Installation.Define((name, builder, service) => Configure(name, builder, service, args)) with
     {
       ArgumentsHelp = """
           --setup    Sign in to Google, and choose which child and device this PC follows
@@ -28,20 +25,24 @@ internal static class ProgramSetup
         Without an argument, it reads the rules and shows what the PC would do. It locks nothing.
         Once it is installed, --setup is for the installed program, and needs administrator rights.
         """,
-      BeforeInstall = setup => Task.FromResult(SetupQuestions.BeforeInstall(setup, ChildAppSetup.HasDesktopRuntime())),
+      BeforeInstall = setup => Task.FromResult(SetupQuestions.BeforeInstall(setup, AppSetup.HasDesktopRuntime())),
       AfterInstall = setup =>
       {
-        ChildAppSetup.AddNotifications();
+        AppSetup.AddNotifications();
         if (setup.InstalledBefore.Count == 0)
         {
           setup.Output.WriteLine("Nothing is restricted yet. Next, use --setup in a terminal with administrator rights.");
+        }
+        if (setup.SharedDirectory is { } shared && AppSetup.AddFirstParent(DataDirectory.OfReader(shared, shared).SettingsFile, SessionUser.Find()) is { } added)
+        {
+          setup.Output.WriteLine(added);
         }
         return Task.CompletedTask;
       },
       BeforeUninstall = setup => Task.FromResult(questions.BeforeUninstall(setup)),
       AfterUninstall = setup =>
       {
-        ChildAppSetup.RemoveNotifications();
+        AppSetup.RemoveNotifications();
         // Otherwise it was done together with the service.
         if (setup.InstalledBefore.Count == 0)
         {
@@ -52,48 +53,6 @@ internal static class ProgramSetup
     });
   }
 
-  /// <summary>
-  /// The program with its services. The names of the program and of the services must not change between versions.
-  /// </summary>
-  /// <param name="configure">Adds the work of the service with this name.</param>
-  /// <param name="runsNextToService">Whether it can run by hand while the services run.</param>
-  public static ProgramDefinition Define(Action<string, HostApplicationBuilder, ServiceContext> configure, bool runsNextToService = false)
-  {
-    var account = new ReaderAccount(new WindowsReaderUser());
-    return new()
-    {
-      Name = "FamilyLinkWindows",
-      DisplayName = "Family Link for Windows",
-      Description = "Applies a child's Family Link screen-time rules to this PC.",
-      Services =
-      [
-        new()
-        {
-          Name = Reader,
-          Description = "Reads the screen-time rules from Family Link, through a hidden browser with few rights.",
-          Account = ServiceAccount.Custom(
-            install => Task.FromResult<AccountCredentials?>(account.Prepare(install.WorkingDirectory, install.Output)),
-            removed =>
-            {
-              account.Remove(removed.WorkingDirectory, removed.Output);
-              return Task.CompletedTask;
-            }),
-          AllowRunningNextToService = runsNextToService,
-          Configure = (builder, service) => configure(Reader, builder, service),
-        },
-        new()
-        {
-          Name = Decider,
-          Description = "Locks Windows accounts when the rules say so, where a parent has enabled them.",
-          // Only such a service can lock the session of another user.
-          Account = ServiceAccount.FullRights,
-          AllowRunningNextToService = runsNextToService,
-          Configure = (builder, service) => configure(Decider, builder, service),
-        },
-      ],
-    };
-  }
-
   private static void Configure(string name, HostApplicationBuilder builder, ServiceContext service, IReadOnlyList<string> args)
   {
     if (WindowsServiceHelpers.IsWindowsService())
@@ -101,9 +60,9 @@ internal static class ProgramSetup
       builder.Services.Configure<EventLogSettings>(settings => settings.SourceName = "FamilyLinkWindows");
       // Otherwise only warnings get there, and nobody would see that it works again, or what is decided.
       builder.Logging.AddFilter<EventLogLoggerProvider>("FamilyLinkWindows", LogLevel.Information);
-      builder.Services.AddSingleton<IHostedService>(services => name == Reader
+      builder.Services.AddSingleton<IHostedService>(services => name == Installation.Reader
         ? new ReaderService(() => DataDirectory.Open(service.WorkingDirectory, service.SharedDirectory), services.GetRequiredService<ILogger<ReaderService>>())
-        : new DeciderService(DataDirectory.OfReader(service.WorkingDirectory, service.SharedDirectory), services.GetRequiredService<ILogger<DeciderService>>(), new WindowsSessions(), new WindowsChildPrograms()));
+        : new DeciderService(DataDirectory.OfReader(service.WorkingDirectory, service.SharedDirectory), services.GetRequiredService<ILogger<DeciderService>>(), new WindowsSessions(), new WindowsSessionPrograms()));
       return;
     }
     // The library has already checked --service.
@@ -127,7 +86,7 @@ internal static class ProgramSetup
     // Only what the services say matters here, not how the host is doing.
     builder.Logging.AddFilter("Microsoft", LogLevel.Warning);
     var log = new ConsoleLog(Console.Out, TimeProvider.System, timeZone);
-    if (name == Reader)
+    if (name == Installation.Reader)
     {
       if (!timeZone.HasSameRules(TimeZoneInfo.Local))
       {
@@ -177,14 +136,14 @@ internal static class ProgramSetup
     }
   }
 
-  private sealed class DeciderService(DataDirectory data, ILogger log, IWindowsSessions? sessions = null, IChildPrograms? programs = null) : BackgroundService
+  private sealed class DeciderService(DataDirectory data, ILogger log, IWindowsSessions? sessions = null, ISessionPrograms? programs = null) : BackgroundService
   {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
       log.LogInformation("The decider has started.{Mode}", sessions is null ? " It only reports what this PC would do, and locks nothing." : "");
       var usedTime = sessions is null ? null : new UsedTime(sessions, new(data.DeciderFile), log);
       // Ends the apps too, as an update could not replace their files otherwise.
-      using var apps = sessions is null || programs is null ? null : new ChildApps(sessions, programs, log, usedTime);
+      using var apps = sessions is null || programs is null ? null : new SessionApps(sessions, programs, log, usedTime);
       await new DeciderLoop(data, log, TimeProvider.System.GetUtcNow(), sessions is null ? null : new(sessions, log, programs), apps, usedTime).RunAsync(TimeProvider.System, stoppingToken);
     }
   }

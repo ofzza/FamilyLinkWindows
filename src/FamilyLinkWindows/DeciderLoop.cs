@@ -13,9 +13,9 @@ namespace FamilyLinkWindows;
 /// <param name="log">Where to report changes.</param>
 /// <param name="startedAt">When it was started, from when on the reader has time to report.</param>
 /// <param name="sessions">Locks the accounts, or <see langword="null"/> by hand, when it only reports what it would do.</param>
-/// <param name="apps">Keeps the child's app running for these accounts, or <see langword="null"/> by hand.</param>
+/// <param name="apps">Keeps the child's app running for these accounts, and the parent's app for the parents, or <see langword="null"/> by hand.</param>
 /// <param name="usedTime">Counts the time for the daily limit, or <see langword="null"/> by hand, when the limit is only shown.</param>
-internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffset startedAt, SessionLock? sessions = null, ChildApps? apps = null, UsedTime? usedTime = null)
+internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffset startedAt, SessionLock? sessions = null, SessionApps? apps = null, UsedTime? usedTime = null)
 {
   /// <summary>How often to look whether a child has signed in or ended the app, while nobody has to be locked.</summary>
   private static readonly TimeSpan CheckApps = TimeSpan.FromSeconds(1);
@@ -25,6 +25,7 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
   /// <summary>The last good settings.</summary>
   private Settings? _settings;
   private Decisions? _decisions;
+  private TimeZoneInfo _timeZone = TimeZoneInfo.Utc;
 
   /// <summary>The last good report of the reader.</summary>
   private RulesReport? _report;
@@ -36,7 +37,7 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
   private readonly Dictionary<string, string> _locked = new(StringComparer.OrdinalIgnoreCase);
 
   /// <summary>The accounts whose rules are enabled, with their names and what applies to them, by their ids.</summary>
-  private readonly Dictionary<string, (string Name, ChildState State)> _children = new(StringComparer.OrdinalIgnoreCase);
+  private readonly Dictionary<string, (string Name, IAppState State)> _told = new(StringComparer.OrdinalIgnoreCase);
 
   /// <summary>The accounts whose time counts at the moment, by their ids.</summary>
   private readonly HashSet<string> _counted = new(StringComparer.OrdinalIgnoreCase);
@@ -56,7 +57,7 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
         var timing = _settings?.Timing ?? new();
         var interval = TimeSpan.FromSeconds(timing.DecideEverySeconds);
         var check = _locked.Count > 0 ? TimeSpan.FromMilliseconds(timing.CheckSessionsEveryMilliseconds)
-          : apps is not null && _children.Count > 0 ? CheckApps
+          : apps is not null && _told.Count > 0 ? CheckApps
           : interval;
         check = check < interval ? check : interval;
         // Counted, and not compared with the clock, as that can be changed meanwhile.
@@ -76,7 +77,7 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
     }
   }
 
-  /// <summary>Keeps everybody out who has to be, and the child's app running for the others, once.</summary>
+  /// <summary>Keeps everybody out who has to be, and the apps running for the others, once.</summary>
   /// <param name="now">The time.</param>
   /// <param name="elapsed">The time since the last call, by a clock that nobody can set.</param>
   internal void Hold(DateTimeOffset now, TimeSpan elapsed = default)
@@ -84,7 +85,7 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
     sessions?.Hold(_locked, now);
     // Afterwards, as locking must not wait for it.
     usedTime?.Count(_counted, elapsed, session => apps?.IsAway(session) == true);
-    apps?.Keep(_children, now);
+    apps?.Keep(_told, now);
   }
 
   /// <summary>Looks at the files, and decides once.</summary>
@@ -99,18 +100,20 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
     ReportSilence(now);
     ReportEnabled();
     _locked.Clear();
-    _children.Clear();
+    _told.Clear();
     _counted.Clear();
+    Dictionary<Assignment, ChildState> states = [];
     foreach (var assignment in _settings.Assignments)
     {
       var decision = _decisions.Decide(assignment, _report, now, FindUsage(assignment, now));
+      states[assignment] = decision.State;
       if (assignment.Enabled && decision.IsCounted)
       {
         _counted.Add(assignment.Account.Id);
       }
       if (sessions is not null && assignment.Enabled)
       {
-        _children[assignment.Account.Id] = (assignment.Account.Name, decision.State with
+        _told[assignment.Account.Id] = (assignment.Account.Name, decision.State with
         {
           Times = _settings.Timing.ToWarningTimes(),
           PauseAfterMinutes = _settings.Timing.PauseAfterMinutes,
@@ -125,6 +128,14 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
         _reported[assignment.Account.Id] = decision.Key;
         log.LogInformation("{Account}: {Decision}", assignment.Account.Name, decision.Text);
         usedTime?.Save();
+      }
+    }
+    if (sessions is not null && _settings.Parents is { Count: > 0 } parents)
+    {
+      var state = ParentStates.Create(_settings, _report, _isSilent, _timeZone, a => states[a]);
+      foreach (var parent in parents)
+      {
+        _told[parent.Id] = (parent.Name, state);
       }
     }
     // One that comes back later is reported again.
@@ -154,6 +165,7 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
     var timeZone = settings.FindTimeZone()
       ?? (settings.Assignments.Count == 0 ? TimeZoneInfo.Utc : throw new SettingsException("The time zone is not set yet. Use --setup."));
     _settings = settings;
+    _timeZone = timeZone;
     _decisions = new(settings, timeZone, startedAt, canLock: sessions is not null);
   }
 

@@ -153,6 +153,33 @@ internal sealed record Settings
 
   public IReadOnlyList<Assignment> Assignments { get; init; } = [];
 
+  /// <summary>
+  /// The Windows accounts that get the parent's app, or <see langword="null"/> while nobody has decided that. The next
+  /// installation then adds whoever is at the PC.
+  /// </summary>
+  public IReadOnlyList<Named>? Parents { get; init; }
+
+  public Assignment? Find(string accountId) => Assignments.FirstOrDefault(a => ParentActions.IsSame(a.Account.Id, accountId));
+
+  /// <summary>Changes one assignment, if it is still there.</summary>
+  public Settings With(string accountId, Func<Assignment, Assignment> change) =>
+    this with { Assignments = [.. Assignments.Select(a => ParentActions.IsSame(a.Account.Id, accountId) ? change(a) : a)] };
+
+  /// <summary>Adds an account of a child, which then does not get the parent's app any more.</summary>
+  public Settings Add(Assignment assignment) => this with
+  {
+    Assignments = [.. Remove(assignment.Account.Id).Assignments, assignment],
+    Parents = WithoutParent(assignment.Account.Id),
+  };
+
+  /// <summary>Gives a Windows account the parent's app, or takes it away. An account of a child never gets it.</summary>
+  public Settings SetParent(Named account, bool isParent) =>
+    this with { Parents = [.. WithoutParent(account.Id) ?? [], .. isParent && Find(account.Id) is null ? [account] : (Named[])[]] };
+
+  private IReadOnlyList<Named>? WithoutParent(string accountId) => Parents is null ? null : [.. Parents.Where(p => !ParentActions.IsSame(p.Id, accountId))];
+
+  public Settings Remove(string accountId) => this with { Assignments = [.. Assignments.Where(a => !ParentActions.IsSame(a.Account.Id, accountId))] };
+
   public TimeZoneInfo? FindTimeZone() => TimeZone is null ? null : TimeZoneInfo.FindSystemTimeZoneById(TimeZone);
 
   /// <returns>The settings in the file, or new ones when there is none yet.</returns>
@@ -173,6 +200,19 @@ internal sealed record Settings
     {
       throw new SettingsException($"The settings in {path} cannot be used: {e.Message}", e);
     }
+  }
+
+  /// <summary>
+  /// Changes what is in the file now, and not what was there some time ago. <c>--setup</c> and the parent's app can both be
+  /// open for hours.
+  /// </summary>
+  /// <returns>The changed settings.</returns>
+  /// <exception cref="SettingsException">The file cannot be used, or the change does not make sense.</exception>
+  public static Settings Change(string path, Func<Settings, Settings> change)
+  {
+    var changed = change(Load(path));
+    changed.Save(path);
+    return changed;
   }
 
   /// <exception cref="SettingsException">The file cannot be written.</exception>
@@ -263,6 +303,14 @@ internal sealed record Settings
     if (Assignments.GroupBy(a => a.Account.Id, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
     {
       throw new SettingsException($"the Windows account {twice.First().Account.Name} is in there more than once.");
+    }
+    if (Parents?.FirstOrDefault(p => Find(p.Id) is not null) is { } both)
+    {
+      throw new SettingsException($"the Windows account {both.Name} belongs to a child, so it cannot get the parent's app.");
+    }
+    if (Parents?.GroupBy(p => p.Id, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } repeated)
+    {
+      throw new SettingsException($"the Windows account {repeated.First().Name} is in parents more than once.");
     }
   }
 }

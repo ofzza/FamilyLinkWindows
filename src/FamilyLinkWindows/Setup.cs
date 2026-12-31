@@ -10,7 +10,7 @@ namespace FamilyLinkWindows;
 /// </summary>
 /// <param name="reader">Reads the family from Family Link.</param>
 /// <param name="accounts">The Windows accounts to choose from.</param>
-/// <param name="save">Saves the settings.</param>
+/// <param name="change">Changes the settings that are saved now, and returns them.</param>
 /// <param name="canOpenWindow">Whether somebody would see a window, which they would not over SSH.</param>
 /// <param name="time">The clock that decides what applies now.</param>
 /// <param name="windowsTimeZone">The time zone that Windows uses now.</param>
@@ -18,17 +18,14 @@ namespace FamilyLinkWindows;
 /// <param name="input">What the parent types.</param>
 /// <param name="output">What the parent sees.</param>
 /// <param name="installed">The installed program, or <see langword="null"/> when this sets up what runs by hand, which locks nothing.</param>
-/// <param name="ownAccount">The security identifier of whoever runs this, who must not be locked out.</param>
+/// <param name="ownAccount">The security identifier of whoever is at the PC, who must not be locked out.</param>
 internal sealed class Setup(
-  IFamilyLinkReader reader, IWindowsAccounts accounts, Action<Settings> save, bool canOpenWindow,
+  IFamilyLinkReader reader, IWindowsAccounts accounts, Func<Func<Settings, Settings>, Settings> change, bool canOpenWindow,
   TimeProvider time, TimeZoneInfo windowsTimeZone, IReadOnlyList<TimeZoneInfo> timeZones, TextReader input, TextWriter output, IInstalledProgram? installed = null, string? ownAccount = null)
 {
   private const int MostTimeZones = 20;
   private const string SuggestedTime = "24h";
   private const string SuggestedExtraTime = "30m";
-
-  /// <summary>For more than that, a parent can disable the rules. A lock that is further ahead is not worth putting off yet.</summary>
-  private static readonly TimeSpan LongestExtraTime = TimeSpan.FromDays(1);
 
   /// <summary>The parent has ended the input, for example with Ctrl+Z.</summary>
   private sealed class EndedException : Exception;
@@ -74,7 +71,7 @@ internal sealed class Setup(
           {
             AddExtraTime(choices, settings, assignment);
             choices.Add(new($"{(assignment.Enabled ? "Disable" : "Enable")} the screen time rules for {name}",
-              () => Task.FromResult(assignment.Enabled ? Disable(settings, assignment) : Enable(settings, assignment, isAdded: false))));
+              () => Task.FromResult(assignment.Enabled ? Disable(assignment) : Enable(settings, assignment, isAdded: false))));
           }
           if (children is not null)
           {
@@ -102,6 +99,10 @@ internal sealed class Setup(
           children = await SignInAgainAsync(cancellationToken) ?? children;
           return settings;
         }));
+        if (installed is not null)
+        {
+          choices.Add(new("Choose who gets the parent's app", () => Task.FromResult(ChooseParents(settings))));
+        }
         if (Choose("What do you want to do?", choices, c => c.Text, "Finish") is not { } choice)
         {
           return settings.Assignments.Count > 0;
@@ -191,9 +192,7 @@ internal sealed class Setup(
       output.WriteLine($"Windows uses {windowsTimeZone.DisplayName} now.");
       chosen = Confirm("Is that right?", yesByDefault: true) ? windowsTimeZone : FindTimeZone();
     }
-    var changed = settings with { TimeZone = chosen.Id };
-    save(changed);
-    return changed;
+    return change(s => s with { TimeZone = chosen.Id });
   }
 
   private TimeZoneInfo? FindTimeZone()
@@ -212,7 +211,7 @@ internal sealed class Setup(
 
   private async Task<Settings> AddAsync(Settings settings, IReadOnlyList<Child> children, CancellationToken cancellationToken)
   {
-    var free = accounts.List().Where(a => !settings.Assignments.Any(s => IsSame(s.Account.Id, a.Id))).ToList();
+    var free = accounts.List().Where(a => settings.Find(a.Id) is null).ToList();
     if (free.Count == 0)
     {
       output.WriteLine("Every Windows account of this PC is already set up.");
@@ -236,7 +235,11 @@ internal sealed class Setup(
       return settings;
     }
     var assignment = new Assignment(new(account.Id, account.Name), child, device);
-    settings = await SaveAsync(settings with { Assignments = [.. settings.Assignments, assignment] }, assignment, cancellationToken);
+    if (settings.Parents?.Any(p => ParentActions.IsSame(p.Id, account.Id)) == true)
+    {
+      output.WriteLine($"{account.Name} does not get the parent's app any more, as it belongs to a child now.");
+    }
+    settings = await SaveAsync(s => s.Add(assignment), account.Id, cancellationToken);
     // Refusing it is only worth mentioning when somebody asks for it.
     return installed is null || IsOwn(assignment) ? settings : Enable(settings, assignment, isAdded: true);
   }
@@ -247,8 +250,7 @@ internal sealed class Setup(
     {
       return settings;
     }
-    var changed = old with { Child = child, FollowedDevice = device };
-    return await SaveAsync(settings with { Assignments = [.. settings.Assignments.Select(a => a == old ? changed : a)] }, changed, cancellationToken);
+    return await SaveAsync(s => s.With(old.Account.Id, a => a with { Child = child, FollowedDevice = device }), old.Account.Id, cancellationToken);
   }
 
   private static string DescribeWarnings(string name, IReadOnlyList<int> times)
@@ -287,7 +289,7 @@ internal sealed class Setup(
     {
       return settings;
     }
-    var changed = SaveForDecider(settings, assignment, assignment with { Enabled = true });
+    var changed = ChangeForDecider(assignment, a => a with { Enabled = true });
     output.WriteLine($"The screen time rules are enabled for {name}.");
     if (isNew)
     {
@@ -297,9 +299,9 @@ internal sealed class Setup(
     return changed;
   }
 
-  private Settings Disable(Settings settings, Assignment assignment)
+  private Settings Disable(Assignment assignment)
   {
-    var changed = SaveForDecider(settings, assignment, assignment with { Enabled = false });
+    var changed = ChangeForDecider(assignment, a => a with { Enabled = false });
     output.WriteLine();
     output.WriteLine($"The screen time rules are disabled for {assignment.Account.Name} until you enable them again. Nothing locks it, and no time is counted.");
     return changed;
@@ -315,7 +317,7 @@ internal sealed class Setup(
     }
     var now = time.GetUtcNow();
     var state = installed!.FindState(settings, assignment);
-    if (CanPutOff(state, now))
+    if (ParentActions.CanPutOff(state, now))
     {
       choices.Add(new($"Give {name} {(state.ExtraEnds is null ? "" : "more ")}extra time", () => Task.FromResult(GiveExtraTime(settings, assignment))));
     }
@@ -325,21 +327,19 @@ internal sealed class Setup(
     }
   }
 
-  private static bool CanPutOff(ChildState state, DateTimeOffset now) => !state.IsAllowed || state.LocksAt - now <= LongestExtraTime;
-
   private Settings GiveExtraTime(Settings settings, Assignment assignment)
   {
     var name = assignment.Account.Name;
     var now = time.GetUtcNow();
     // Asked again, as the menu can have been open for a while.
     var state = installed!.FindState(settings, assignment);
-    if (!CanPutOff(state, now))
+    if (!ParentActions.CanPutOff(state, now))
     {
       output.WriteLine();
-      output.WriteLine($"Nothing locks {name} within the next {LongestExtraTime.TotalHours:0} hours anymore.");
+      output.WriteLine($"Nothing locks {name} within the next {ParentActions.LongestExtraTime.TotalHours:0} hours anymore.");
       return settings;
     }
-    var from = state is { IsAllowed: true, LocksAt: { } at } ? at : now;
+    var from = ParentActions.ExtraTimeStart(state, now);
     string Clock(DateTimeOffset moment) => DecisionText.Clock(moment, now, settings.FindTimeZone()!);
     output.WriteLine();
     output.WriteLine($"Nothing locks {name} during extra time, except when you lock the device in Family Link after this.");
@@ -347,14 +347,14 @@ internal sealed class Setup(
     while (true)
     {
       var answer = Ask($"How much, such as 15m, 2h or 1h 30m? [{SuggestedExtraTime}] ");
-      if (TimeInput.Parse(answer.Length == 0 ? SuggestedExtraTime : answer, LongestExtraTime) is not { } amount)
+      if (TimeInput.Parse(answer.Length == 0 ? SuggestedExtraTime : answer, ParentActions.LongestExtraTime) is not { } amount)
       {
-        output.WriteLine($"Enter minutes, hours or both, up to {LongestExtraTime.TotalHours:0} hours. For longer, disable the screen time rules.");
+        output.WriteLine($"Enter minutes, hours or both, up to {ParentActions.LongestExtraTime.TotalHours:0} hours. For longer, disable the screen time rules.");
         continue;
       }
-      var until = from + amount;
-      return Confirm($"Let {name} use the PC until {Clock(until)}?", yesByDefault: true)
-        ? SaveForDecider(settings, assignment, assignment with { ExtraTime = new(now, until.ToUniversalTime()) })
+      var extra = ParentActions.PlanExtraTime(state, amount, now);
+      return Confirm($"Let {name} use the PC until {Clock(extra.Until)}?", yesByDefault: true)
+        ? ChangeForDecider(assignment, a => a with { ExtraTime = extra })
         : settings;
     }
   }
@@ -362,8 +362,7 @@ internal sealed class Setup(
   private Settings EndExtraTime(Settings settings, Assignment assignment)
   {
     var name = assignment.Account.Name;
-    var ended = assignment with { ExtraTime = null };
-    if (!installed!.FindState(settings, ended).IsAllowed)
+    if (!installed!.FindState(settings, assignment with { ExtraTime = null }).IsAllowed)
     {
       output.WriteLine();
       output.WriteLine($"This locks {name} right now.");
@@ -372,16 +371,12 @@ internal sealed class Setup(
         return settings;
       }
     }
-    return SaveForDecider(settings, assignment, ended);
+    return ChangeForDecider(assignment, a => a with { ExtraTime = null });
   }
 
   /// <summary>The decider notices it by itself, and the reader does not have to work for that.</summary>
-  private Settings SaveForDecider(Settings settings, Assignment old, Assignment changed)
-  {
-    var all = settings with { Assignments = [.. settings.Assignments.Select(a => a == old ? changed : a)] };
-    installed!.SaveForDecider(all);
-    return all;
-  }
+  private Settings ChangeForDecider(Assignment assignment, Func<Assignment, Assignment> change) =>
+    installed!.ChangeForDecider(s => s.With(assignment.Account.Id, change));
 
   /// <param name="settings">The settings to change.</param>
   /// <param name="end">When the grace period ends, or has ended.</param>
@@ -402,14 +397,27 @@ internal sealed class Setup(
         output.WriteLine($"Enter minutes, hours or both, up to {TimeInput.Longest.TotalHours:0} hours.");
         continue;
       }
-      var until = (end > now ? end : now) + amount;
-      if (!Confirm($"Let the last known rules apply until {Clock(until)}?", yesByDefault: true))
+      var until = ParentActions.PlanGraceEnd(end, amount, now);
+      return Confirm($"Let the last known rules apply until {Clock(until)}?", yesByDefault: true)
+        ? installed!.ChangeForDecider(s => s with { GracePeriod = s.GracePeriod with { ExtendedUntil = until } })
+        : settings;
+    }
+  }
+
+  /// <summary>The app shows the state to whoever is signed in, so only a parent decides who gets it.</summary>
+  private Settings ChooseParents(Settings settings)
+  {
+    output.WriteLine();
+    output.WriteLine("The parent's app shows next to the clock what applies to each child, and can change it with administrator rights.");
+    while (true)
+    {
+      bool Has(WindowsAccount account) => settings.Parents?.Any(p => ParentActions.IsSame(p.Id, account.Id)) == true;
+      var others = accounts.List().Where(a => settings.Find(a.Id) is null).ToList();
+      if (Choose("Which account do you want to change?", others, a => $"{Describe(a)}: {(Has(a) ? "gets it" : "does not get it")}", "Done") is not { } account)
       {
         return settings;
       }
-      var changed = settings with { GracePeriod = settings.GracePeriod with { ExtendedUntil = until } };
-      installed!.SaveForDecider(changed);
-      return changed;
+      settings = installed!.ChangeForDecider(s => s.SetParent(new(account.Id, account.Name), !Has(account)));
     }
   }
 
@@ -419,9 +427,7 @@ internal sealed class Setup(
     {
       return settings;
     }
-    var changed = settings with { Assignments = [.. settings.Assignments.Where(a => a != assignment)] };
-    save(changed);
-    return changed;
+    return change(s => s.Remove(assignment.Account.Id));
   }
 
   private (Named Child, Named Device)? ChooseDevice(IReadOnlyList<Child> children)
@@ -441,9 +447,10 @@ internal sealed class Setup(
   }
 
   /// <summary>Saves the change, and shows at once whether it works.</summary>
-  private async Task<Settings> SaveAsync(Settings settings, Assignment changed, CancellationToken cancellationToken)
+  private async Task<Settings> SaveAsync(Func<Settings, Settings> save, string accountId, CancellationToken cancellationToken)
   {
-    save(settings);
+    var settings = change(save);
+    var changed = settings.Find(accountId)!;
     output.WriteLine("Saved. This is what applies now:");
     var now = time.GetUtcNow();
     var timeZone = settings.FindTimeZone()!;
@@ -502,7 +509,5 @@ internal sealed class Setup(
     + (account.FullName is null || account.FullName == account.Name ? "" : $" ({account.FullName})")
     + (account.IsAdministrator ? ", an administrator" : "");
 
-  private bool IsOwn(Assignment assignment) => ownAccount is not null && IsSame(assignment.Account.Id, ownAccount);
-
-  private static bool IsSame(string id, string other) => string.Equals(id, other, StringComparison.OrdinalIgnoreCase);
+  private bool IsOwn(Assignment assignment) => ParentActions.IsSame(assignment.Account.Id, ownAccount);
 }

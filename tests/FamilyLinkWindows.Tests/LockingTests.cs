@@ -193,7 +193,7 @@ public sealed class LockingTests : IDisposable
   public void TheDecider_KeepsTheAppRunning_AndTellsItWhatApplies()
   {
     var programs = new FakePrograms();
-    using var apps = new ChildApps(_sessions, programs, _log);
+    using var apps = new SessionApps(_sessions, programs, _log);
     var decider = new DeciderLoop(_data, _log, At(18), _lock, apps);
     Locking.Save(_data.SettingsFile);
     Report(At(18), Weekly);
@@ -214,6 +214,35 @@ public sealed class LockingTests : IDisposable
     app.HasEnded = true;
     Report(At(22), Weekly);
     Assert.Equal([1], Step(decider, At(22)));
+  }
+
+  /// <summary>Also about accounts whose rules are disabled, which get no app themselves.</summary>
+  [Fact]
+  public void TheDecider_TellsTheParentsAboutEveryAccount()
+  {
+    var programs = new FakePrograms();
+    using var apps = new SessionApps(_sessions, programs, _log);
+    var decider = new DeciderLoop(_data, _log, At(18), _lock, apps);
+    _sessions.InUse[3] = Parent;
+    Locking.SetParent(new(Parent, "parent"), true).Save(_data.SettingsFile);
+    Report(At(18), Weekly);
+    Step(decider, At(18));
+
+    var app = Assert.Single(programs.Apps, a => a.Kind == AppKind.Parent);
+    Assert.Equal(3, app.Session);
+    var state = Assert.Single(app.SentToParent);
+    Assert.Equal([("kid", true, At(21, 30)), ("ivo", false, At(21, 30))], state.Accounts.Select(a => (a.Name, a.IsEnabled, a.State.LocksAt!.Value)));
+    Assert.Null(state.Problem);
+
+    Report(At(18, 5), Weekly, failingSince: At(18, 5));
+    Step(decider, At(18, 5));
+    Assert.True(app.SentToParent[^1].Problem!.NeedsParent);
+
+    // The last account of a child can be removed, and the parent stays one.
+    new Settings { Parents = [new(Parent, "parent")] }.Save(_data.SettingsFile);
+    Step(decider, At(18, 6));
+    Assert.Empty(app.SentToParent[^1].Accounts);
+    Assert.False(app.IsDisposed);
   }
 
   [Fact]

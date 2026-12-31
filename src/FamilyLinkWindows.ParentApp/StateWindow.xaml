@@ -1,0 +1,14 @@
+<Window x:Class="FamilyLinkWindows.ParentApp.StateWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        SizeToContent="Height" Width="500" MaxHeight="760" ResizeMode="NoResize" WindowStartupLocation="CenterScreen">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="20">
+      <TextBlock x:Name="Problem" Margin="0,0,0,12" TextWrapping="Wrap" FontWeight="SemiBold" />
+      <StackPanel x:Name="Accounts" />
+      <TextBlock x:Name="Nothing" Margin="0,0,0,16" TextWrapping="Wrap" />
+      <TextBlock x:Name="Reading" Margin="0,0,0,12" Opacity="0.7" TextWrapping="Wrap" />
+      <WrapPanel x:Name="Buttons" />
+    </StackPanel>
+  </ScrollViewer>
+</Window>
