@@ -858,8 +858,8 @@ Until step 7.2, all time counts while the session is unlocked and in use.
 
 | Step | What                                                                                                 | State   |
 | ---- | ---------------------------------------------------------------------------------------------------- | ------- |
-| 9.1  | [The installer](#step-91-the-installer), which runs `--install`                                      | Current |
-| 9.2  | The release workflow: a tag runs all tests, and makes a release with the installer and a zip for x64 | Later   |
+| 9.1  | [The installer](#step-91-the-installer), which runs `--install`                                      | Done    |
+| 9.2  | The release workflow: a tag runs all tests, and makes a release with the installer and a zip for x64 | Current |
 
 **Agreed** on 2026-12-31: "I like (a) for all questions."
 

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.Versioning;
 using FamilyLink.Core;
 using FamilyLink.Reader;
@@ -22,6 +23,7 @@ public sealed class RealInstallationTests
   private static readonly string LastRulesFile = Path.Combine(Data, "main", "last-rules.json");
   private static readonly DeciderFile Decider = new(Path.Combine(Data, "main", "decider.json"));
   private readonly WindowsReaderUser _user = new();
+  private readonly DateTime _start = DateTime.UtcNow;
 
   public static bool Enabled => OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true";
 
@@ -71,9 +73,11 @@ public sealed class RealInstallationTests
     throw new TimeoutException($"The parent's app {(runs ? "does not run" : "still runs")}.");
   }
 
-  private static Task<string> Events() => RunWindows("wevtutil.exe", "qe", "Application", "/q:*[System[Provider[@Name='FamilyLinkWindows']]]", "/f:text");
+  /// <summary>Only of this test, as the other one leaves its own in the log.</summary>
+  private Task<string> Events() => RunWindows("wevtutil.exe", "qe", "Application",
+    $"/q:*[System[Provider[@Name='FamilyLinkWindows'] and TimeCreated[@SystemTime>='{_start.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture)}']]]", "/f:text");
 
-  private static async Task WaitForEvent(string text)
+  private async Task WaitForEvent(string text)
   {
     for (var i = 0; i < 60; i++)
     {
@@ -86,19 +90,36 @@ public sealed class RealInstallationTests
     throw new TimeoutException($"The event log has no entry with '{text}'.");
   }
 
-  // One test, as only one installation can exist at a time.
+  /// <summary>
+  /// Does something while there is a user of that name that this program has not created. After the other test, its own
+  /// user can be there until a restart. Only the description says whose it is, so changing that is enough then.
+  /// </summary>
+  private async Task WithForeignUser(Func<Task> action)
+  {
+    var isLeft = _user.Find() is not null;
+    await ChangeUser(isLeft ? ["/comment:Belongs to somebody else"] : [ReaderAccount.NewPassword()[..12] + "a!", "/add"]);
+    Assert.False(_user.Find()!.IsOurs);
+    await action();
+    Assert.False(_user.Find()!.IsOurs);
+    await ChangeUser(isLeft ? [$"/comment:{WindowsReaderUser.Mark}"] : ["/delete"]);
+    Assert.Equal(isLeft, _user.Find()?.IsOurs ?? false);
+
+    static async Task ChangeUser(string[] how) =>
+      Assert.StartsWith("0", await RunWindows("net.exe", ["user", ReaderAccount.UserName, .. how]), StringComparison.Ordinal);
+  }
+
+  // One test, as only one installation can exist at a time. The one for the installer is in this class too, so they never
+  // run at the same time. Either can be the first.
   [Fact(Skip = "Only on GitHub.", SkipUnless = nameof(Enabled))]
   public async Task ItInstallsUpdatesAndRemovesItself()
   {
     try
     {
-      Assert.StartsWith("0", await RunWindows("net.exe", "user", ReaderAccount.UserName, ReaderAccount.NewPassword()[..12] + "a!", "/add"), StringComparison.Ordinal);
-      await Run("that this program has not created", 1, "--install");
-      Assert.False(_user.Find()!.IsOurs);
-      Assert.StartsWith("0", await RunWindows("net.exe", "user", ReaderAccount.UserName, "/delete"), StringComparison.Ordinal);
+      await WithForeignUser(() => Run("that this program has not created", 1, "--install"));
 
+      var left = _user.Find();
       await Run("'--other' is not known", 1, "--install", "--other");
-      Assert.Null(_user.Find());
+      Assert.Equal(left, _user.Find());
 
       var start = DateTimeOffset.UtcNow;
       await Run("use --setup", 0, "--install");
@@ -190,11 +211,9 @@ public sealed class RealInstallationTests
     var installer = Environment.GetEnvironmentVariable("FAMILYLINKWINDOWS_INSTALLER_FILE") ?? throw new InvalidOperationException("The workflow has to make the installer first.");
     try
     {
-      Assert.StartsWith("0", await RunWindows("net.exe", "user", ReaderAccount.UserName, ReaderAccount.NewPassword()[..12] + "a!", "/add"), StringComparison.Ordinal);
-      Assert.Contains("that this program has not created", await RunInstaller(installer, works: false), StringComparison.Ordinal);
+      await WithForeignUser(async () => Assert.Contains("that this program has not created", await RunInstaller(installer, works: false), StringComparison.Ordinal));
       Assert.Null(FindEntry());
       Assert.False(Directory.Exists(InstallerEntry.Folder));
-      Assert.StartsWith("0", await RunWindows("net.exe", "user", ReaderAccount.UserName, "/delete"), StringComparison.Ordinal);
 
       await RunInstaller(installer, works: true);
       Assert.True(WindowsReaderService.IsInstalled);
@@ -213,11 +232,13 @@ public sealed class RealInstallationTests
       Assert.Equal(InstallerEntry.Version, FindEntry()?.Version);
       Assert.Equal(7, Settings.Load(SettingsFile).ReadEveryMinutes);
 
+      string[] FindFilesInUse() => Directory.GetDirectories(Path.GetDirectoryName(Program)!, "FamilyLinkWindows~removed-*");
+      var inUse = FindFilesInUse();
       await RunInstaller(FindEntry()!.Value.Uninstaller, works: true);
       Assert.False(WindowsReaderService.IsInstalled);
       Assert.Null(FindEntry());
       // Nothing of the program waits for a restart, as its uninstaller runs a copy.
-      Assert.Empty(Directory.GetDirectories(Path.GetDirectoryName(Program)!, "FamilyLinkWindows~*"));
+      Assert.Equal(inUse, FindFilesInUse());
       Assert.False(Directory.Exists(Program));
       Assert.Equal(7, Settings.Load(SettingsFile).ReadEveryMinutes);
       await WaitUntilGone(InstallerEntry.Folder);
@@ -271,7 +292,8 @@ public sealed class RealInstallationTests
   private static (string? Version, string Uninstaller)? FindEntry()
   {
     using var key = Registry.LocalMachine.OpenSubKey(InstallerEntry.Key);
-    return key is null ? null : (key.GetValue("DisplayVersion") as string, ((string)key.GetValue("UninstallString")!).Trim('"'));
+    // It is a command, with the file in quotes and an argument after it.
+    return key is null ? null : (key.GetValue("DisplayVersion") as string, ((string)key.GetValue("UninstallString")!).Split('"')[1]);
   }
 
   /// <summary>The uninstaller deletes itself last, when it has already ended.</summary>
