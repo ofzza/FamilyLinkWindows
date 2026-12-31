@@ -103,4 +103,67 @@ public sealed class KnownRulesTests
     Assert.Null(known.GraceEnds(Periods with { NeedsParent = null, ExtendedUntil = end }));
     Assert.Null(Read.GraceEnds(Periods with { ExtendedUntil = end }));
   }
+
+  private static readonly ExtraTime Evening = new(At(20, 20), At(20, 23));
+
+  private static KnownRules WithExtra(ParentAction? action = null, ScreenTimeRules? rules = null) =>
+    new((rules ?? Bedtime) with { Action = action }, At(20, 12)) { Extra = Evening };
+
+  public static TheoryData<string> Restrictions => ["bedtime", "school time", "daily limit", "an older lock", "a grace period that has ended"];
+
+  [Theory]
+  [MemberData(nameof(Restrictions))]
+  public void DuringExtraTime_NothingLocks_AndEverythingAppliesAfterwards(string restriction)
+  {
+    ScreenTimeRules AllDay(ScheduleKind kind) => new()
+    {
+      BedtimeOn = true,
+      SchoolTimeOn = true,
+      Windows = [.. Enum.GetValues<DayOfWeek>().Select(d => new WeeklyWindow(kind, d, new(19, 0), new(23, 30)))],
+    };
+    var known = restriction switch
+    {
+      "bedtime" => new KnownRules(AllDay(ScheduleKind.Bedtime), At(20, 12)),
+      "school time" => new(AllDay(ScheduleKind.SchoolTime), At(20, 12)),
+      "daily limit" => new(new() { DailyLimits = Enum.GetValues<DayOfWeek>().ToDictionary(d => d, _ => 60) }, At(20, 12)),
+      "an older lock" => new(new() { Action = new ParentAction.Lock(At(20, 19)) }, At(20, 12)),
+      _ => new KnownRules(new(), At(18, 12)).Failed(At(18, 13), needsParent: true),
+    };
+    AccessDecision On(KnownRules rules, DateTimeOffset now) => Policy.Evaluate(rules, Periods, new(TimeSpan.FromHours(1)), now);
+
+    Assert.False(On(known, At(20, 21)).Allowed);
+    var given = known with { Extra = Evening };
+    Assert.Equal(new(true, AccessReason.ExtraTime, At(20, 23)), On(given, At(20, 21)));
+    Assert.Equal(new(true, AccessReason.ExtraTime, At(20, 23)), On(given, At(20, 22, 59)));
+    Assert.Equal(On(known, At(20, 23)), On(given, At(20, 23)));
+    Assert.False(On(given, At(20, 23)).Allowed);
+  }
+
+  /// <summary>The parent locks on purpose after giving extra time, but has to be able to give it when it is locked already.</summary>
+  [Fact]
+  public void OnlyALockThatIsNewer_EndsExtraTime()
+  {
+    Assert.Equal(AccessReason.ExtraTime, Evaluate(WithExtra(new ParentAction.Lock(At(20, 19, 59))), At(20, 21)).Reason);
+    Assert.Equal(AccessReason.ExtraTime, Evaluate(WithExtra(new ParentAction.Lock(At(20, 20))), At(20, 21)).Reason);
+    Assert.Equal(new(false, AccessReason.LockedByParent, null), Evaluate(WithExtra(new ParentAction.Lock(At(20, 20, 1))), At(20, 21)));
+  }
+
+  /// <summary>Unlocking again brings it back, and neither an unlock nor bonus time makes it shorter.</summary>
+  [Fact]
+  public void AnUnlockAndBonusTime_LeaveExtraTimeAlone()
+  {
+    Assert.Equal(new(true, AccessReason.ExtraTime, At(20, 23)), Evaluate(WithExtra(new ParentAction.Unlock(At(20, 21))), At(20, 22)));
+    var bonus = WithExtra(new ParentAction.Bonus(At(20, 21), TimeSpan.FromHours(3)));
+    Assert.Equal(new(true, AccessReason.ExtraTime, At(20, 23)), Evaluate(bonus, At(20, 22)));
+    Assert.Equal(new(true, AccessReason.BonusTime, At(21, 0)), Evaluate(bonus, At(20, 23)));
+  }
+
+  [Fact]
+  public void TheDayOfTheLimit_BeginsAtItsHour()
+  {
+    var rules = new ScreenTimeRules { LimitResetsAt = new(6, 0) };
+
+    Assert.Equal(At(20, 6), Policy.LimitDayStart(rules, At(20, 6)));
+    Assert.Equal(At(20, 6), Policy.LimitDayStart(rules, At(21, 5, 59)));
+  }
 }

@@ -81,7 +81,7 @@ public sealed class DeciderTests : IDisposable
   [Fact]
   public async Task AChangeInFamilyLink_IsReportedAfterTheNextRead()
   {
-    var lines = await Run(At(18), At(18, 12), now => _reader.Rules["ana-phone"] = now >= At(18, 3) ? new() { Action = new ParentAction.Lock() } : new());
+    var lines = await Run(At(18), At(18, 12), now => _reader.Rules["ana-phone"] = now >= At(18, 3) ? new() { Action = new ParentAction.Lock(At(12)) } : new());
 
     Assert.Equal(["18:00 kid: allowed, and nothing is planned.", "18:05 kid: would lock: locked by a parent, until a parent unlocks it."], lines);
   }
@@ -122,7 +122,7 @@ public sealed class DeciderTests : IDisposable
   {
     _reader.Rules["ana-phone"] = Weekly with
     {
-      Action = new ParentAction.Lock(),
+      Action = new ParentAction.Lock(At(12)),
       DailyLimits = new Dictionary<DayOfWeek, int> { [DayOfWeek.Friday] = 60 },
       // Switches school time on by itself.
       ScheduleChanges = [new(ScheduleKind.SchoolTime, new(2026, 12, 25), true, new(17, 0), new(20, 0))],

@@ -5,7 +5,11 @@ using FamilyLinkWindows.Messages;
 namespace FamilyLinkWindows;
 
 /// <summary>Says in words what the PC does, or would do.</summary>
-internal sealed class DecisionText(ScreenTimePolicy policy, GracePeriods periods, TimeZoneInfo timeZone)
+/// <param name="policy">Decides.</param>
+/// <param name="periods">How long old rules apply.</param>
+/// <param name="timeZone">The time zone that the hours apply in.</param>
+/// <param name="canLock">Whether this is about the installed program, which counts the time while the rules are enabled.</param>
+internal sealed class DecisionText(ScreenTimePolicy policy, GracePeriods periods, TimeZoneInfo timeZone, bool canLock = false)
 {
   private static readonly ScreenTimeUsage NotCounted = new(TimeSpan.Zero);
   private const int MostSteps = 20;
@@ -22,7 +26,7 @@ internal sealed class DecisionText(ScreenTimePolicy policy, GracePeriods periods
     var text = decision.Allowed ? Allowed(known, usage, decision, now, seenFrom) : Locked(Reason(decision, seenFrom), locks);
     if (decision.Reason != AccessReason.RulesTooOld && policy.DailyLimit(known.Rules, now) is { } limit)
     {
-      text += usage is null ? $". Daily limit of {limit.TotalMinutes:0} minutes, which only the installed program applies"
+      text += usage is null ? $". Daily limit of {limit.TotalMinutes:0} minutes, which only {(canLock ? "counts while the rules are enabled" : "the installed program applies")}"
         : policy.TimeLeft(known.Rules, usage, now) is null ? $". Daily limit of {limit.TotalMinutes:0} minutes, which a parent has lifted for today"
         : withUsedTime ? $". {Math.Floor(usage.Used.TotalMinutes):0} of {limit.TotalMinutes:0} minutes are used today"
         : $". Daily limit of {limit.TotalMinutes:0} minutes";
@@ -35,16 +39,16 @@ internal sealed class DecisionText(ScreenTimePolicy policy, GracePeriods periods
   {
     var decision = Evaluate(known, usage, now);
     var next = decision.Allowed ? FindNextLock(known, usage, decision, now) : null;
+    var extraEnds = known.ExtraEnds(now);
+    var graceEnds = known.GraceEnds(periods);
     DateTimeOffset? Local(DateTimeOffset? moment) => moment is { } m ? TimeZoneInfo.ConvertTime(m, timeZone) : null;
-    return new(decision.Allowed, Local(next?.At), decision.Allowed ? ToReason(next?.Decision) : ToReason(decision), Local(known.FailingSince), Local(known.GraceEnds(periods)))
+    return new(decision.Allowed, Local(next?.At), decision.Allowed ? ToReason(next?.Decision) : ToReason(decision), Local(known.FailingSince), Local(graceEnds < extraEnds ? extraEnds : graceEnds))
     {
       MinutesLeft = usage is not null && policy.TimeLeft(known.Rules, usage, now) is { } left ? (int)Math.Ceiling(left.TotalMinutes) : null,
       BonusEnds = decision.Reason == AccessReason.BonusTime ? Local(decision.Until) : null,
+      ExtraEnds = Local(extraEnds),
     };
   }
-
-  /// <summary>Whether time on the PC counts now. Bonus time is extra.</summary>
-  public bool IsCounted(KnownRules known, DateTimeOffset now, ScreenTimeUsage? usage) => Evaluate(known, usage, now).Reason != AccessReason.BonusTime;
 
   private AccessDecision Evaluate(KnownRules known, ScreenTimeUsage? usage, DateTimeOffset now) =>
     policy.Evaluate(usage is null ? WithoutLimit(known) : known, periods, usage ?? NotCounted, now);
@@ -67,10 +71,10 @@ internal sealed class DecisionText(ScreenTimePolicy policy, GracePeriods periods
     {
       if (usage is not null)
       {
-        // As if the PC was in use all the time until then.
-        usage = policy.LimitDay(known.Rules, until) != policy.LimitDay(known.Rules, now) ? NotCounted
-          : decision.Reason == AccessReason.BonusTime ? usage
-          : usage with { Used = usage.Used + (until - now) };
+        // As if the PC was in use all the time until then. Another day can begin meanwhile, and bonus time does not count.
+        DateTimeOffset[] starts = [now, policy.LimitDayStart(known.Rules, until), known.Rules.BonusEnds(now) ?? now];
+        var before = policy.LimitDay(known.Rules, until) == policy.LimitDay(known.Rules, now) ? usage : NotCounted;
+        usage = before with { Used = before.Used + (until > starts.Max() ? until - starts.Max() : TimeSpan.Zero) };
       }
       now = until;
       decision = Evaluate(known, usage, now);
@@ -105,11 +109,22 @@ internal sealed class DecisionText(ScreenTimePolicy policy, GracePeriods periods
 
   private string Allowed(KnownRules known, ScreenTimeUsage? usage, AccessDecision decision, DateTimeOffset now, DateTimeOffset seenFrom)
   {
-    var isBonus = decision.Reason == AccessReason.BonusTime;
-    var text = isBonus ? "allowed, with bonus time" : "allowed";
-    return FindNextLock(known, usage, decision, now) is not var (at, next) ? $"{text}, and nothing is planned"
-      // Without the hour, which moves whenever nobody uses the PC. The end of bonus time does not.
-      : next.Reason == AccessReason.DailyLimitReached && !isBonus ? $"{text} until the time for today is used up"
+    var next = FindNextLock(known, usage, decision, now);
+    if (decision.Reason != AccessReason.ExtraTime)
+    {
+      return Allowed(next, decision, decision.Reason == AccessReason.BonusTime ? "allowed, with bonus time" : "allowed", now, seenFrom);
+    }
+    // It can end while nothing else locks, and the next lock is much later.
+    return next?.At == decision.Until ? Allowed(next, decision, "allowed, with extra time", now, seenFrom)
+      : $"{Allowed(next, decision with { Reason = AccessReason.NoRestriction }, "allowed", now, seenFrom)}. Extra time until {Clock(decision.Until!.Value, seenFrom)}";
+  }
+
+  private string Allowed((DateTimeOffset At, AccessDecision Decision)? nextLock, AccessDecision decision, string text, DateTimeOffset now, DateTimeOffset seenFrom)
+  {
+    var hasEnd = decision.Reason is AccessReason.BonusTime or AccessReason.ExtraTime;
+    return nextLock is not var (at, next) ? $"{text}, and nothing is planned"
+      // Without the hour, which moves whenever nobody uses the PC. The end of bonus time and extra time does not.
+      : next.Reason == AccessReason.DailyLimitReached && !hasEnd ? $"{text} until the time for today is used up"
       : next.Reason == AccessReason.DailyLimitReached && at != decision.Until ? $"{text} until {Clock(decision.Until!.Value, seenFrom)}, then until the time for today is used up"
       // The end of the restriction is named as seen from its beginning.
       : $"{text} until {Clock(at, seenFrom)}, then {Reason(next, seenFrom == now ? at : seenFrom)}";

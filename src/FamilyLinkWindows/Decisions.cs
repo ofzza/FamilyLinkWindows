@@ -17,7 +17,7 @@ internal sealed record Decision(string Text, string Key, ChildState State, bool 
 /// <param name="settings">Which restrictions apply, and how long old rules do.</param>
 /// <param name="timeZone">The time zone that the hours apply in.</param>
 /// <param name="startedAt">From when on the reader has time to report.</param>
-/// <param name="canLock">Whether accounts are really locked where a parent has switched that on, which only the installed program does.</param>
+/// <param name="canLock">Whether accounts are really locked where a parent has enabled the rules, which only the installed program does.</param>
 internal sealed class Decisions(Settings settings, TimeZoneInfo timeZone, DateTimeOffset startedAt, bool canLock)
 {
   /// <summary>Any day that is long gone, so that times are always written in full.</summary>
@@ -25,7 +25,7 @@ internal sealed class Decisions(Settings settings, TimeZoneInfo timeZone, DateTi
 
   private readonly GracePeriods _periods = settings.GracePeriod.ToPeriods();
   private readonly ScreenTimePolicy _policy = new(timeZone);
-  private readonly DecisionText _text = new(new(timeZone), settings.GracePeriod.ToPeriods(), timeZone);
+  private readonly DecisionText _text = new(new(timeZone), settings.GracePeriod.ToPeriods(), timeZone, canLock);
   private readonly ReaderWatch _watch = new(startedAt, TimeSpan.FromMinutes(settings.GracePeriod.ReaderStartMinutes), TimeSpan.FromMinutes(settings.ReadEveryMinutes));
 
   public bool IsSilent(RulesReport? report, DateTimeOffset now) => _watch.IsSilent(report?.At, now);
@@ -33,7 +33,7 @@ internal sealed class Decisions(Settings settings, TimeZoneInfo timeZone, DateTi
   /// <param name="assignment">The account to decide for.</param>
   /// <param name="report">What the reader has left.</param>
   /// <param name="now">The time to decide for.</param>
-  /// <param name="usage">The used time, or <see langword="null"/> when it is not counted.</param>
+  /// <param name="usage">The used time, or <see langword="null"/> when it is not counted. It does not matter while the rules are disabled.</param>
   public Decision Decide(Assignment assignment, RulesReport? report, DateTimeOffset now, ScreenTimeUsage? usage = null)
   {
     var failure = IsSilent(report, now) ? new(null, "The reader has not reported for too long.") : report?.FindFailure(assignment) ?? report?.General;
@@ -56,11 +56,11 @@ internal sealed class Decisions(Settings settings, TimeZoneInfo timeZone, DateTi
   /// <summary>Decides without a report, from rules that were just read.</summary>
   public Decision Decide(Assignment assignment, KnownRules? known, ReadFailure? failure, DateTimeOffset now, ScreenTimeUsage? usage = null)
   {
-    var locks = canLock && assignment.Lock;
+    var locks = canLock && assignment.Enabled;
     var kind = failure is null ? "" : failure.Problem?.ToString() ?? failure.Message;
     return known is null
       ? new($"nothing is restricted, as the rules were never read.{(failure is null ? "" : $" {failure.Advice}")}", kind, new(IsAllowed: true, null, null, null, null), IsCounted: true)
-      : Decide(known with { Rules = assignment.Enforce.Limit(known.Rules) }, failure, now, locks, kind, usage);
+      : Decide(known with { Rules = assignment.Enforce.Limit(known.Rules), Extra = canLock ? assignment.ExtraTime : null }, failure, now, locks, kind, locks ? usage : null);
   }
 
   private Decision Decide(KnownRules known, ReadFailure? failure, DateTimeOffset now, bool locks, string kind, ScreenTimeUsage? usage) =>
@@ -68,7 +68,7 @@ internal sealed class Decisions(Settings settings, TimeZoneInfo timeZone, DateTi
       Describe(known, failure, now, now, locks, failure?.Advice, usage),
       Describe(known, failure, now, LongAgo, locks, kind, usage),
       _text.ToState(known, now, usage),
-      _text.IsCounted(known, now, usage));
+      IsCounted: known.Rules.BonusEnds(now) is null);
 
   private string Describe(KnownRules known, ReadFailure? failure, DateTimeOffset now, DateTimeOffset seenFrom, bool locks, string? problem, ScreenTimeUsage? usage)
   {
@@ -80,7 +80,7 @@ internal sealed class Decisions(Settings settings, TimeZoneInfo timeZone, DateTi
     }
     var end = known.GraceEnds(_periods);
     var grace = end is null ? "They apply without a time limit"
-      : end > now ? $"They apply until {_text.Clock(end.Value, seenFrom)}, then it {(locks ? "locks" : "would lock")}"
+      : end > now ? $"They apply until {_text.Clock(end.Value, seenFrom)}{(known.ExtraEnds(now) > end ? "" : $", then it {(locks ? "locks" : "would lock")}")}"
       : "Their grace period is over";
     return $"{text}. {problem} The last known rules are from {_text.Clock(known.ReadAt, seenFrom)}. {grace}.";
   }

@@ -6,7 +6,7 @@ namespace FamilyLinkWindows;
 
 /// <summary>
 /// The work of the decider: decides from what the reader leaves what the PC does, reports every change, and locks the
-/// accounts for which a parent has switched that on. What it logs ends up in the event log, which every user of the PC can
+/// accounts for which a parent has enabled the rules. What it logs ends up in the event log, which every user of the PC can
 /// read, so it only names Windows accounts.
 /// </summary>
 /// <param name="data">Where the settings and the rules are.</param>
@@ -35,12 +35,12 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
   /// <summary>The names of the accounts that have to be locked now, by their ids.</summary>
   private readonly Dictionary<string, string> _locked = new(StringComparer.OrdinalIgnoreCase);
 
-  /// <summary>The accounts that can be locked, with their names and what applies to them, by their ids.</summary>
+  /// <summary>The accounts whose rules are enabled, with their names and what applies to them, by their ids.</summary>
   private readonly Dictionary<string, (string Name, ChildState State)> _children = new(StringComparer.OrdinalIgnoreCase);
 
   /// <summary>The accounts whose time counts at the moment, by their ids.</summary>
   private readonly HashSet<string> _counted = new(StringComparer.OrdinalIgnoreCase);
-  private string? _reportedLocking;
+  private string? _reportedEnabled;
   private bool _isSilent;
   private string? _settingsProblem;
   private string? _reportProblem;
@@ -97,18 +97,18 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
       return;
     }
     ReportSilence(now);
-    ReportLocking();
+    ReportEnabled();
     _locked.Clear();
     _children.Clear();
     _counted.Clear();
     foreach (var assignment in _settings.Assignments)
     {
       var decision = _decisions.Decide(assignment, _report, now, FindUsage(assignment, now));
-      if (decision.IsCounted)
+      if (assignment.Enabled && decision.IsCounted)
       {
         _counted.Add(assignment.Account.Id);
       }
-      if (sessions is not null && assignment.Lock)
+      if (sessions is not null && assignment.Enabled)
       {
         _children[assignment.Account.Id] = (assignment.Account.Name, decision.State with
         {
@@ -134,10 +134,13 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
     }
   }
 
-  /// <summary>Nothing without rules, as nobody knows then when the day begins. The used time is kept until they are back.</summary>
+  /// <summary>
+  /// Nothing without rules, as nobody knows then when the day begins. The used time is kept until they are back, and also
+  /// while they are disabled.
+  /// </summary>
   private ScreenTimeUsage? FindUsage(Assignment assignment, DateTimeOffset now)
   {
-    if (usedTime is null || _report?.FindKnown(assignment) is not { } known)
+    if (usedTime is null || !assignment.Enabled || _report?.FindKnown(assignment) is not { } known)
     {
       return null;
     }
@@ -154,15 +157,15 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
     _decisions = new(settings, timeZone, startedAt, canLock: sessions is not null);
   }
 
-  private void ReportLocking()
+  private void ReportEnabled()
   {
-    var names = string.Join(", ", _settings!.Assignments.Where(a => a.Lock).Select(a => a.Account.Name));
-    if (sessions is null || names == _reportedLocking)
+    var names = string.Join(", ", _settings!.Assignments.Where(a => a.Enabled).Select(a => a.Account.Name));
+    if (sessions is null || names == _reportedEnabled)
     {
       return;
     }
-    _reportedLocking = names;
-    log.LogInformation("{Locking}", names.Length == 0 ? "Locking is off for every account." : $"Locking is on for {names}.");
+    _reportedEnabled = names;
+    log.LogInformation("{Enabled}", names.Length == 0 ? "The screen time rules are disabled for every account." : $"The screen time rules are enabled for {names}.");
   }
 
   private void ReportSilence(DateTimeOffset now)

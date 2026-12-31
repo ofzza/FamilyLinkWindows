@@ -64,6 +64,21 @@ public sealed class TextsTests
   public void BonusTime_IsCountedDown(int end, int? minutes, string expected) =>
     Assert.Equal(expected, Texts.Left(new(true, null, null, null, null) { BonusEnds = At(end), MinutesLeft = minutes }, At(18)));
 
+  /// <summary>Nothing is left of the daily limit then, or it is the reason for the extra time.</summary>
+  [Theory]
+  [InlineData(null, "")]
+  [InlineData(0, "")]
+  [InlineData(45, ". 45 minutes left today")]
+  public void ExtraTime_IsNamedWithItsEnd(int? minutes, string left)
+  {
+    var state = new ChildState(true, At(21), LockReason.Bedtime, null, null) { ExtraEnds = At(21), MinutesLeft = minutes };
+
+    Assert.Equal($"A parent has given you extra time until 21:00{left}", Texts.Left(state, At(18)));
+    Assert.Equal($"You can use this PC until 21:00\nExtra time until 21:00{left}", Texts.Short(state, At(18)));
+    // The app can still have the old state for a moment.
+    Assert.DoesNotContain("extra time", Texts.Left(state, At(21)) ?? "", StringComparison.Ordinal);
+  }
+
   /// <summary>
   /// A grace period that begins at 01:00 ends one day later. "Until 01:00" would look like something that is over, and the
   /// icon would not say what is wrong.
@@ -98,7 +113,7 @@ public sealed class TextsTests
   [Fact]
   public void AState_ArrivesAsItWasSent()
   {
-    var state = new ChildState(true, At(21), LockReason.RulesTooOld, At(12), At(21)) { Times = new([20, 3], 10, 45), MinutesLeft = 5, BonusEnds = At(20) };
+    var state = new ChildState(true, At(21), LockReason.RulesTooOld, At(12), At(21)) { Times = new([20, 3], 10, 45), MinutesLeft = 5, BonusEnds = At(20), ExtraEnds = At(19) };
 
     Assert.DoesNotContain('\n', state.ToLine());
     var arrived = ChildState.Parse(state.ToLine());

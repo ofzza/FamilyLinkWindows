@@ -50,6 +50,14 @@ public sealed class WarningsTests
     ["21:15:00", "21:25:00", "21:45:00", "21:55:00", "21:59:00"],
     Run(At(21), At(21, 59, 59), now => Until(now < At(21, 26) ? At(21, 30) : At(22))).Select(t => t[..8]));
 
+  /// <summary>It is given after a lock, and ends with another one.</summary>
+  [Fact]
+  public void BeforeExtraTimeEnds_TheChildIsWarnedAgain() => Assert.Equal(
+    ["21:15:00", "21:25:00", "21:29:00", "21:50:00", "22:00:00", "22:04:00"],
+    Run(At(21), At(22, 10), now => now < At(21, 30) ? Until(At(21, 30))
+      : now < At(21, 35) || now >= At(22, 5) ? new(false, null, LockReason.Bedtime, null, null)
+      : Until(At(22, 5)) with { ExtraEnds = At(22, 5) }).Select(t => t[..8]));
+
   [Fact]
   public void WhenTheEndComesCloser_TheChildIsToldTheNewTime() => Assert.Equal(
     ["21:15:00 This PC locks in 15 minutes, at 21:30: it is bedtime.", "21:16:00 This PC locks in 4 minutes, at 21:20: it is bedtime.", "21:19:00 This PC locks in 1 minute, at 21:20: it is bedtime."],

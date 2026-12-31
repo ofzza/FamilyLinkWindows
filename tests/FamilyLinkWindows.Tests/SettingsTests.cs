@@ -63,7 +63,8 @@ public sealed class SettingsTests : IDisposable
               "id": "ana-phone",
               "name": "Phone 1"
             },
-            "lock": false,
+            "enabled": false,
+            "extraTime": null,
             "enforce": {
               "parentLock": true,
               "bedtime": true,
@@ -79,7 +80,7 @@ public sealed class SettingsTests : IDisposable
   [Fact]
   public void WhatIsSaved_IsLoadedAgain()
   {
-    var assignment = Samples.AnasPhone with { Enforce = new() { SchoolTime = true, Bedtime = false } };
+    var assignment = Samples.AnasPhone with { Enforce = new() { SchoolTime = true, Bedtime = false }, Enabled = true, ExtraTime = new(Samples.At(18), Samples.At(20)) };
     new Settings().Save(File);
     new Settings { ReadEveryMinutes = 1, Browser = BrowserKind.Chrome, Assignments = [assignment] }.Save(File);
 
@@ -119,12 +120,24 @@ public sealed class SettingsTests : IDisposable
   [InlineData("""{ "timing": { "pauseAfterMinutes": 0 } }""")]
   [InlineData("""{ "timing": { "pauseAfterMinutes": 1441 } }""")]
   [InlineData("""{ "assignments": [{ "child": { "id": "1", "name": "Ana" } }] }""")]
+  // Its end is before its beginning, or is more than two days later.
+  [InlineData("""{ "assignments": [{ "account": { "id": "1", "name": "kid" }, "child": { "id": "1", "name": "Ana" }, "followedDevice": { "id": "1", "name": "Phone" }, "extraTime": { "givenAt": "2026-12-25T18:00:00Z", "until": "2026-12-25T17:00:00Z" } }] }""")]
+  [InlineData("""{ "assignments": [{ "account": { "id": "1", "name": "kid" }, "child": { "id": "1", "name": "Ana" }, "followedDevice": { "id": "1", "name": "Phone" }, "extraTime": { "givenAt": "2026-12-25T18:00:00Z", "until": "2026-12-27T18:00:01Z" } }] }""")]
   public void AFileThatMakesNoSense_IsRefused(string text)
   {
     System.IO.File.WriteAllText(File, text);
 
     Assert.Contains(File, Assert.Throws<SettingsException>(() => Settings.Load(File)).Message, StringComparison.Ordinal);
     Assert.Equal(text, System.IO.File.ReadAllText(File));
+  }
+
+  /// <summary>From when <c>enabled</c> had another name. Ignoring it would switch the rules off without a word.</summary>
+  [Fact]
+  public void AFileFromAnOlderVersion_IsRefused_AndNamesTheReason()
+  {
+    System.IO.File.WriteAllText(File, """{ "assignments": [{ "account": { "id": "1", "name": "kid" }, "child": { "id": "1", "name": "Ana" }, "followedDevice": { "id": "1", "name": "Phone" }, "lock": true }] }""");
+
+    Assert.Contains("'lock'", Assert.Throws<SettingsException>(() => Settings.Load(File)).Message, StringComparison.Ordinal);
   }
 
   [Fact]

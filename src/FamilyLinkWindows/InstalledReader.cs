@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using FamilyLink.Core;
 using FamilyLink.Reader;
+using FamilyLinkWindows.Messages;
 
 namespace FamilyLinkWindows;
 
@@ -32,8 +33,11 @@ internal interface IInstalledProgram
   /// <summary>What applies to each account now, as the decider sees it, and how both services are doing.</summary>
   IReadOnlyList<string> Describe(Settings settings);
 
-  /// <summary>Whether the rules allow the account to be used now, whether or not it is really locked.</summary>
-  bool IsAllowed(Settings settings, Assignment assignment);
+  /// <summary>What applies to the account now, or would if its rules were enabled.</summary>
+  ChildState FindState(Settings settings, Assignment assignment);
+
+  /// <summary>Whether the child's app has run in the account before, so that whoever uses it knows about the locks.</summary>
+  bool IsWelcomed(Assignment assignment);
 
   /// <returns>When the last grace period ends or has ended, or <see langword="null"/> when none runs, or it is unlimited.</returns>
   DateTimeOffset? FindGraceEnd(Settings settings);
@@ -96,7 +100,10 @@ internal sealed class InstalledReader(DataDirectory data, IReaderService service
     ];
   }
 
-  public bool IsAllowed(Settings settings, Assignment assignment) => Decide(Decisions(settings), assignment, _lastRules.TryRead(), time.GetUtcNow()).IsAllowed;
+  public ChildState FindState(Settings settings, Assignment assignment) =>
+    Decide(Decisions(settings), assignment with { Enabled = true }, _lastRules.TryRead(), time.GetUtcNow()).State;
+
+  public bool IsWelcomed(Assignment assignment) => _decider.IsWelcomed(assignment.Account.Id);
 
   public ScreenTimeUsage FindUsage(Assignment assignment, DateOnly day) => _decider.Find(assignment.Account.Id, day);
 
@@ -115,7 +122,7 @@ internal sealed class InstalledReader(DataDirectory data, IReaderService service
   private static Decisions Decisions(Settings settings) => new(settings, settings.FindTimeZone()!, DateTimeOffset.MinValue, canLock: true);
 
   /// <summary>Starts the reader when somebody has stopped it, for example by closing the terminal during a sign-in.</summary>
-  /// <returns>What went wrong, or <see langword="null"/>. A parent can still allow more time then.</returns>
+  /// <returns>What went wrong, or <see langword="null"/>. A parent can still give more time then.</returns>
   public string? EnsureRunning()
   {
     if (service.IsRunning)

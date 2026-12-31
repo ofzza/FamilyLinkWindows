@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace FamilyLink.Core;
 
 /// <summary>How long the last known rules keep applying when they cannot be read. Unlimited when <see langword="null"/>.</summary>
@@ -9,6 +11,12 @@ public sealed record GracePeriods(TimeSpan? Offline, TimeSpan? NeedsParent)
   public DateTimeOffset? ExtendedUntil { get; init; }
 }
 
+/// <summary>
+/// Time that a parent has given on the PC, in which nothing restricts it. Only a lock that was made after
+/// <paramref name="GivenAt"/> ends it early.
+/// </summary>
+public sealed record ExtraTime(DateTimeOffset GivenAt, DateTimeOffset Until);
+
 /// <summary>The rules as they were last read, and whether reading them has failed since.</summary>
 public sealed record KnownRules(ScreenTimeRules Rules, DateTimeOffset ReadAt)
 {
@@ -17,6 +25,10 @@ public sealed record KnownRules(ScreenTimeRules Rules, DateTimeOffset ReadAt)
 
   /// <summary>Whether a parent has to do something before reading can work again.</summary>
   public bool NeedsParent { get; init; }
+
+  /// <summary>Does not come from Family Link, so it is never kept with the rules.</summary>
+  [JsonIgnore]
+  public ExtraTime? Extra { get; init; }
 
   /// <summary>
   /// Another failed read. The first one counts for the start. Once a parent is needed, that stays so until a read
@@ -31,4 +43,8 @@ public sealed record KnownRules(ScreenTimeRules Rules, DateTimeOffset ReadAt)
     var end = FailingSince + (NeedsParent ? periods.NeedsParent : periods.Offline);
     return end < periods.ExtendedUntil ? periods.ExtendedUntil : end;
   }
+
+  /// <summary>When the extra time ends that is running now, or <see langword="null"/> without any.</summary>
+  public DateTimeOffset? ExtraEnds(DateTimeOffset now) =>
+    Extra is { } extra && now < extra.Until && !(Rules.Action is ParentAction.Lock newer && newer.At > extra.GivenAt) ? extra.Until : null;
 }

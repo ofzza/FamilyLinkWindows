@@ -14,6 +14,13 @@ public sealed class TimeInputTests
   [InlineData("8760h", 525600)]
   public void MinutesAndHours_AreUnderstood(string text, int minutes) => Assert.Equal(TimeSpan.FromMinutes(minutes), TimeInput.Parse(text));
 
+  [Fact]
+  public void AnotherMaximum_CanBeNamed()
+  {
+    Assert.Equal(TimeSpan.FromDays(1), TimeInput.Parse("24h", TimeSpan.FromDays(1)));
+    Assert.Null(TimeInput.Parse("24h 1m", TimeSpan.FromDays(1)));
+  }
+
   [Theory]
   [InlineData("")]
   [InlineData("0")]

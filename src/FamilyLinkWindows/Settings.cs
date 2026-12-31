@@ -46,8 +46,11 @@ internal sealed record Enforcement
 /// <param name="FollowedDevice">The child's device whose rules the PC applies.</param>
 internal sealed record Assignment(Named Account, Named Child, Named FollowedDevice)
 {
-  /// <summary>Whether the account is really locked. Otherwise, the program only reports what it would do.</summary>
-  public bool Lock { get; init; }
+  /// <summary>Whether the rules apply. Otherwise, the program only reports what it would do, and counts no time.</summary>
+  public bool Enabled { get; init; }
+
+  /// <summary>What a parent has given last. It can be over.</summary>
+  public ExtraTime? ExtraTime { get; init; }
 
   public Enforcement Enforce { get; init; } = new();
 }
@@ -117,6 +120,9 @@ internal sealed record TimingSettings
 internal sealed record Settings
 {
   private const int LongestInterval = 24 * 60;
+
+  /// <summary>It is added to a lock that is up to a day ahead, and is a day long at most.</summary>
+  private static readonly TimeSpan LongestExtraTime = TimeSpan.FromDays(2);
 
   internal static readonly JsonSerializerOptions Format = new(JsonSerializerDefaults.Web)
   {
@@ -249,6 +255,10 @@ internal sealed record Settings
     if (Timing.PauseAfterMinutes is < 1 or > TimingSettings.LongestMinutes)
     {
       throw new SettingsException($"pauseAfterMinutes of timing has to be 1 to {TimingSettings.LongestMinutes}, or null for never.");
+    }
+    if (Assignments.FirstOrDefault(a => a.ExtraTime is { } extra && (extra.Until <= extra.GivenAt || extra.Until - extra.GivenAt > LongestExtraTime)) is { } wrong)
+    {
+      throw new SettingsException($"the extraTime of {wrong.Account.Name} has to end after it was given, and within {LongestExtraTime.TotalHours:0} hours.");
     }
     if (Assignments.GroupBy(a => a.Account.Id, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
     {

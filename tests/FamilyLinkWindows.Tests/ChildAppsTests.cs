@@ -124,7 +124,7 @@ public sealed class ChildAppsTests
   }
 
   [Fact]
-  public void TheAppEnds_WhenLockingIsSwitchedOff_WhenTheChildSignsOut_AndWithTheDecider()
+  public void TheAppEnds_WhenTheRulesAreDisabled_WhenTheChildSignsOut_AndWithTheDecider()
   {
     _sessions.InUse[1] = Kid;
     Keep(At(18));
@@ -163,7 +163,7 @@ public sealed class ChildAppsTests
 
     Assert.Equal(new(true, At(21, 30), LockReason.Bedtime, null, null), Decide(new(Weekly, At(18)), At(18)));
     Assert.Equal(new(false, null, LockReason.Bedtime, null, null), Decide(new(Weekly, At(22)), At(22)));
-    Assert.Equal(new(false, null, LockReason.Parent, null, null), Decide(new(new() { Action = new ParentAction.Lock() }, At(18)), At(18)));
+    Assert.Equal(new(false, null, LockReason.Parent, null, null), Decide(new(new() { Action = new ParentAction.Lock(At(12)) }, At(18)), At(18)));
     Assert.Equal(new(true, At(20), LockReason.RulesTooOld, At(18), At(20)), Decide(new KnownRules(Weekly, At(18)).Failed(At(18), needsParent: true), At(19)));
     // The end of bonus time only matters when something follows, and here bedtime does.
     var bonus = new ParentAction.Bonus(At(21), TimeSpan.FromHours(2));

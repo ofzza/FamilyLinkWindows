@@ -142,7 +142,7 @@ public sealed class TimeLimitsTests
   [Theory]
   [InlineData(1)]
   [InlineData(7)]
-  public void ALock_IsRead(int type) => Assert.IsType<ParentAction.Lock>(Phones(Weekly(), Applied(Action(type, At(25, 17)))).Action);
+  public void ALock_IsRead_WithItsTime(int type) => Assert.Equal(new ParentAction.Lock(At(25, 17)), Phones(Weekly(), Applied(Action(type, At(25, 17)))).Action);
 
   /// <summary>3 is what the app sends when a parent unlocks during bedtime.</summary>
   [Theory]

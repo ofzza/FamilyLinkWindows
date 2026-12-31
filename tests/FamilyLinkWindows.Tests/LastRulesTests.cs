@@ -38,7 +38,7 @@ public sealed class LastRulesTests : IDisposable
   [MemberData(nameof(Actions))]
   public void WhatIsSaved_IsLoadedAgain(int action)
   {
-    ParentAction?[] actions = [null, new ParentAction.Lock(), new ParentAction.Unlock(At(17)), new ParentAction.Bonus(At(17), TimeSpan.FromMinutes(45))];
+    ParentAction?[] actions = [null, new ParentAction.Lock(At(12)), new ParentAction.Unlock(At(17)), new ParentAction.Bonus(At(17), TimeSpan.FromMinutes(45))];
     var known = new KnownRules(Everything(actions[action]), At(18)).Failed(At(18, 5), needsParent: true);
 
     Save(known);
@@ -49,6 +49,8 @@ public sealed class LastRulesTests : IDisposable
     Assert.Equal(known.Rules.ScheduleChanges, loaded.Rules.ScheduleChanges);
     Assert.Equal(known.Rules.DailyLimits, loaded.Rules.DailyLimits);
     Assert.Equal(known.Rules.DailyLimitChanges, loaded.Rules.DailyLimitChanges);
+    // Extra time belongs to the settings, and would come back from here after its end.
+    Assert.DoesNotContain("extra", File.ReadAllText(Path), StringComparison.OrdinalIgnoreCase);
     // Everything else, including what is added later.
     Assert.Equal(JsonSerializer.Serialize(known.Rules), JsonSerializer.Serialize(loaded.Rules));
   }

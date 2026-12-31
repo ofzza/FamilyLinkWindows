@@ -19,7 +19,7 @@ public abstract record ParentAction
 {
   private ParentAction() { }
 
-  public sealed record Lock : ParentAction;
+  public sealed record Lock(DateTimeOffset At) : ParentAction;
 
   /// <summary>Lifts the restrictions that were already in force at that moment, not later ones.</summary>
   public sealed record Unlock(DateTimeOffset At) : ParentAction;
@@ -52,4 +52,8 @@ public sealed record ScreenTimeRules
   public TimeOnly LimitResetsAt { get; init; } = TimeOnly.MinValue;
 
   public ParentAction? Action { get; init; }
+
+  /// <summary>When the bonus time ends that is running now, or <see langword="null"/> without any. Time on the device does not count until then.</summary>
+  public DateTimeOffset? BonusEnds(DateTimeOffset now) =>
+    Action is ParentAction.Bonus bonus && bonus.At <= now && now < bonus.At + bonus.Duration ? bonus.At + bonus.Duration : null;
 }

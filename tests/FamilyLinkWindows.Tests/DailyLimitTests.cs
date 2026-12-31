@@ -22,7 +22,7 @@ public sealed class DailyLimitTests : IDisposable
   public DailyLimitTests()
   {
     _data = DataDirectory.OfReader(_directory, _directory);
-    new Settings { TimeZone = Zagreb.Id, Assignments = [AnasPhone with { Lock = true }] }.Save(_data.SettingsFile);
+    Set();
     _used = null!;
     _decider = null!;
     Restart();
@@ -33,6 +33,10 @@ public sealed class DailyLimitTests : IDisposable
     _data.Dispose();
     Directory.Delete(_directory, recursive: true);
   }
+
+  /// <summary>As <c>--setup</c> does, while the decider runs.</summary>
+  private void Set(bool enabled = true, ExtraTime? extra = null) =>
+    new Settings { TimeZone = Zagreb.Id, Assignments = [AnasPhone with { Enabled = enabled, ExtraTime = extra }] }.Save(_data.SettingsFile);
 
   /// <summary>Without saving anything first, as after a power cut.</summary>
   private void Restart()
@@ -91,7 +95,7 @@ public sealed class DailyLimitTests : IDisposable
 
     Assert.Equal(
       [
-        "Locking is on for kid.",
+        "The screen time rules are enabled for kid.",
         "kid: allowed until the time for today is used up. 0 of 10 minutes are used today.",
         "kid: locked: the time for today is used up, until 06:00. 10 of 10 minutes are used today.",
         "kid: allowed, and nothing is planned.",
@@ -331,5 +335,97 @@ public sealed class DailyLimitTests : IDisposable
 
     Assert.Equal(5, Used());
     Assert.Single(_log.Lines, l => l.Text.StartsWith("The time on this PC cannot be counted: ", StringComparison.Ordinal));
+  }
+
+  /// <summary>It only puts off the lock, so the time counts, and the event log is not filled.</summary>
+  [Fact]
+  public void ExtraTime_AfterTheLimit_CountsOn_AndEndsWithALock()
+  {
+    Assert.NotNull(Run(At(18), At(18, 12), Limit(10), 1));
+    _log.Lines.Clear();
+    Set(extra: new(At(18, 12), At(18, 42)));
+
+    Assert.Equal(At(18, 42), Run(At(18, 12), At(18, 44), Limit(10), 1)!.Value, TimeSpan.FromSeconds(1));
+
+    Assert.Equal(40, Used(), 0.5);
+    Assert.Equal(
+      [
+        "kid: allowed, with extra time until 18:42, then the time for today is used up, until 06:00. 10 of 10 minutes are used today.",
+        "kid: locked: the time for today is used up, until 06:00. 40 of 10 minutes are used today.",
+      ], _log.Lines.Select(l => l.Text));
+    Assert.Contains(_programs.Apps[^1].Sent, s => s is { MinutesLeft: 0, IsAllowed: true } && s.ExtraEnds == At(18, 42) && s.LocksAt == At(18, 42));
+  }
+
+  /// <summary>Given before the lock, for when the time is used up without a break. With one, some of it is still left at its end.</summary>
+  [Fact]
+  public void ExtraTime_BeforeTheLimit_KeepsWhatIsLeftDuringABreak()
+  {
+    Run(At(18), At(18, 5), Limit(10), 1);
+    _log.Lines.Clear();
+    Set(extra: new(At(18, 5), At(18, 40)));
+    Run(At(18, 5), At(18, 6), Limit(10), 1);
+    _programs.Apps[^1].IsAway = true;
+    Run(At(18, 6), At(18, 38), Limit(10), 1);
+    _programs.Apps[^1].IsAway = false;
+
+    // 4 minutes were left at 18:38.
+    Assert.Equal(At(18, 42), Run(At(18, 38), At(18, 50), Limit(10), 1)!.Value, TimeSpan.FromSeconds(10));
+
+    // The start, the forecast that changes during the break, the end of the extra time, and the lock.
+    Assert.Equal(4, _log.Lines.Count);
+  }
+
+  [Fact]
+  public void WhileTheRulesAreDisabled_NothingIsCounted_AndTheDayGoesOnAfterwards()
+  {
+    Run(At(18), At(18, 5), Limit(10), 1);
+    Set(enabled: false);
+    Assert.Null(Run(At(18, 5), At(18, 30), Limit(10), 1));
+    Assert.True(_programs.Apps[^1].IsDisposed);
+    Assert.Equal(5, Used());
+    Restart();
+
+    Set();
+    Assert.Equal(At(18, 35), Run(At(18, 30), At(18, 40), Limit(10), 1)!.Value, TimeSpan.FromMinutes(1.2));
+
+    Assert.Equal(
+      [
+        "The screen time rules are enabled for kid.",
+        "kid: allowed until the time for today is used up. 0 of 10 minutes are used today.",
+        "The screen time rules are disabled for every account.",
+        "kid: allowed, and nothing is planned. Daily limit of 10 minutes, which only counts while the rules are enabled.",
+        "The screen time rules are enabled for kid.",
+      ], _log.Lines.Select(l => l.Text).Take(5));
+  }
+
+  [Fact]
+  public void WhenTheRulesAreEnabledOnAnotherDay_ItStartsFromZero()
+  {
+    Assert.NotNull(Run(At(18), At(18, 12), Limit(10), 1));
+    Set(enabled: false);
+    Assert.Null(Run(At(23, 50), At(0, 10, day: 26), Limit(10), 1));
+    // The day begins at 06:00.
+    Set();
+    Assert.Equal(At(0, 10, day: 26), Run(At(0, 10, day: 26), At(0, 11, day: 26), Limit(10), 1));
+    Set(enabled: false);
+    Run(At(5, 50, day: 26), At(6, 10, day: 26), Limit(10), 1);
+
+    Set();
+    Assert.Null(Run(At(6, 10, day: 26), At(6, 15, day: 26), Limit(10), 1));
+    Assert.Equal(5, Used(new(2026, 12, 26)));
+  }
+
+  /// <summary>It was a promise until a certain time, and disabling the rules does not take it back.</summary>
+  [Fact]
+  public void ExtraTimeThatStillRuns_AppliesAfterDisablingAndEnabling()
+  {
+    Assert.NotNull(Run(At(18), At(18, 12), Limit(10), 1));
+    var extra = new ExtraTime(At(18, 12), At(18, 42));
+    Set(enabled: false, extra);
+    Assert.Null(Run(At(18, 12), At(18, 20), Limit(10), 1));
+
+    Set(enabled: true, extra);
+
+    Assert.Equal(At(18, 42), Run(At(18, 20), At(18, 44), Limit(10), 1)!.Value, TimeSpan.FromSeconds(1));
   }
 }

@@ -30,12 +30,18 @@ public static class Texts
   };
 
   /// <summary>
-  /// How much bonus time and how much of the daily limit is left, or <see langword="null"/> without either. It can be more
-  /// than until the next lock.
+  /// Until when a parent has given extra time, or how much bonus time is left, and how much of the daily limit, or
+  /// <see langword="null"/> without any of them. It can be more than until the next lock.
   /// </summary>
-  public static string? Left(ChildState state, DateTimeOffset now)
+  public static string? Left(ChildState state, DateTimeOffset now) => Left(state, now, "A parent has given you extra time");
+
+  private static string? Left(ChildState state, DateTimeOffset now, string extraTime)
   {
     var today = state.MinutesLeft is { } minutes ? $"{Duration(minutes)} left today" : null;
+    if (state.ExtraEnds is { } extra && extra > now)
+    {
+      return $"{extraTime} until {Clock(extra, now)}" + (state.MinutesLeft > 0 ? $". {today}" : "");
+    }
     if (state.BonusEnds - now is not { } bonus || bonus <= TimeSpan.Zero)
     {
       return today;
@@ -52,7 +58,7 @@ public static class Texts
 
   /// <summary>For the tray icon, which only has room for the most important.</summary>
   public static string Short(ChildState state, DateTimeOffset now) => string.Join('\n',
-    new[] { Headline(state, now), state.FailingSince is null ? null : "The screen time rules cannot be read", Left(state, now) }.OfType<string>());
+    new[] { Headline(state, now), state.FailingSince is null ? null : "The screen time rules cannot be read", Left(state, now, "Extra time") }.OfType<string>());
 
   /// <summary>That a parent is needed, or <see langword="null"/> when nothing is wrong.</summary>
   public static string? Problem(ChildState state, DateTimeOffset now) => state.FailingSince is null ? null

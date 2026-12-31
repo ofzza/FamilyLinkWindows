@@ -147,7 +147,7 @@ public sealed class ScreenTimePolicyTests
 
   [Fact]
   public void Lock_wins_and_has_no_end() =>
-    Expect(Policy.Evaluate(new() { Action = new ParentAction.Lock() }, Unused, At(25, 11)),
+    Expect(Policy.Evaluate(new() { Action = new ParentAction.Lock(At(25, 10)) }, Unused, At(25, 11)),
       false, AccessReason.LockedByParent, null);
 
   [Fact]

@@ -562,7 +562,7 @@ Split into steps, each planned when the one before it is done:
 
 | Step | What                                                                                           | State   |
 | ---- | ---------------------------------------------------------------------------------------------- | ------- |
-| 6.1  | [More time](#step-61-more-time-in---setup), and disabling and enabling the rules, in `--setup` | Current |
+| 6.1  | [More time](#step-61-more-time-in---setup), and disabling and enabling the rules, in `--setup` | Done    |
 | 6.2  | The parent's app, which offers the same in a window. Probably split further                    | Outline |
 
 `--setup` comes first, as it is small and can be tried on its own, and the parent's app then only needs a window for what already works.
@@ -576,7 +576,7 @@ Split into steps, each planned when the one before it is done:
 
 ### Step 6.1: more time in `--setup`
 
-**Status:** approved on 2026-12-31.
+**Status:** done on 2026-12-31. Tried in the virtual machine with a real account on 2026-12-31: extra time after a lock, before one, given twice, ended by a lock in Family Link and early, without a connection, and disabling and enabling the rules.
 
 **Goal:** a parent can let a child go on at the PC, before or after it has locked, and can disable all rules for a child and enable them again. Serves must-haves 20 and 23 of the specification.
 

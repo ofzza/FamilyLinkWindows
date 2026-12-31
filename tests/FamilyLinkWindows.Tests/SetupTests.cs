@@ -1,5 +1,6 @@
 using FamilyLink.Core;
 using FamilyLink.Reader;
+using FamilyLinkWindows.Messages;
 using static FamilyLinkWindows.Tests.Samples;
 
 namespace FamilyLinkWindows.Tests;
@@ -17,10 +18,16 @@ public sealed class SetupTests
 
   private sealed class FakeInstalled(SetupTests test) : IInstalledProgram
   {
-    public bool Allowed { get; set; } = true;
+    public static readonly ChildState Free = new(true, null, null, null, null);
+    public static readonly ChildState Locked = new(false, null, LockReason.Bedtime, null, null);
+
+    /// <summary>What would apply if the rules were enabled.</summary>
+    public Func<Assignment, ChildState> State { get; set; } = _ => Free;
+    public bool HasRunBefore { get; set; } = true;
     public DateTimeOffset? GraceEnd { get; set; }
     public IReadOnlyList<string> Describe(Settings settings) => ["The decider is running."];
-    public bool IsAllowed(Settings settings, Assignment assignment) => Allowed;
+    public ChildState FindState(Settings settings, Assignment assignment) => State(assignment);
+    public bool IsWelcomed(Assignment assignment) => HasRunBefore;
     public DateTimeOffset? FindGraceEnd(Settings settings) => GraceEnd;
     public ScreenTimeUsage FindUsage(Assignment assignment, DateOnly day) => new(TimeSpan.FromMinutes(45));
     public void SaveForDecider(Settings settings) => test._saved = settings;
@@ -65,7 +72,7 @@ public sealed class SetupTests
   [Fact]
   public async Task TheFirstTime_ItAsksForAccountChildAndDevice_AndShowsWhatApplies()
   {
-    _reader.Rules["ana-tablet"] = new() { Action = new ParentAction.Lock() };
+    _reader.Rules["ana-tablet"] = new() { Action = new ParentAction.Lock(At(12)) };
 
     Assert.True(await Run("1", "1", "2", "0"));
 
@@ -292,20 +299,26 @@ public sealed class SetupTests
     Assert.Contains($"Time zone: {Zagreb.DisplayName}", Output, StringComparison.Ordinal);
   }
 
+  private static Settings Enabled(ExtraTime? extra = null) => WithAnasPhone with { Assignments = [WithAnasPhone.Assignments[0] with { Enabled = true, ExtraTime = extra }] };
+
   /// <summary>Neither a new account nor an update may start to lock by itself.</summary>
   [Fact]
-  public async Task Locking_IsOnlySwitchedOnAfterAYes()
+  public async Task ANewAccount_IsOnlyEnabledAfterAYes()
   {
-    await RunInstalled(new(this), Empty, "1", "1", "1", "", "0");
-    Assert.False(Assert.Single(_saved!.Assignments).Lock);
-    Assert.Contains("kid follows Phone 1 of Ana. Locking is off", Output, StringComparison.Ordinal);
+    await RunInstalled(new(this) { HasRunBefore = false }, Empty, "1", "1", "1", "", "0");
+    Assert.False(Assert.Single(_saved!.Assignments).Enabled);
+    Assert.Contains("kid follows Phone 1 of Ana. The screen time rules are disabled", Output, StringComparison.Ordinal);
     Assert.DoesNotContain("urgent notifications", Output, StringComparison.Ordinal);
 
-    await RunInstalled(new(this), Empty, "1", "1", "1", "y", "0");
-    Assert.True(Assert.Single(_saved!.Assignments).Lock);
-    Assert.Contains("kid follows Phone 1 of Ana. Locking is on", Output, StringComparison.Ordinal);
+    await RunInstalled(new(this) { HasRunBefore = false }, Empty, "1", "1", "1", "y", "0");
+    Assert.True(Assert.Single(_saved!.Assignments).Enabled);
+    Assert.Contains("kid follows Phone 1 of Ana. The screen time rules are enabled", Output, StringComparison.Ordinal);
     Assert.Contains("Now sign in as kid once. When Windows asks whether \"Screen time\" may send urgent notifications, allow it", Output, StringComparison.Ordinal);
     Assert.DoesNotContain("right now", Output, StringComparison.Ordinal);
+
+    // Also when it was set up here before, and then removed.
+    await RunInstalled(new(this), Empty, "1", "1", "1", "", "0");
+    Assert.False(Assert.Single(_saved!.Assignments).Enabled);
   }
 
   [Theory]
@@ -313,49 +326,152 @@ public sealed class SetupTests
   [InlineData(new[] { 1, 10 }, "kid is warned 10 and 1 minutes before")]
   [InlineData(new[] { 1 }, "kid is warned 1 minute before")]
   [InlineData(new int[0], "kid is not warned before")]
-  public async Task Locking_SaysWhenTheChildIsWarned(int[] times, string expected)
+  public async Task TheFirstTimeTheRulesAreEnabled_ItSaysWhenTheChildIsWarned(int[] times, string expected)
   {
-    await RunInstalled(new(this), WithAnasPhone with { Timing = new() { WarnMinutesBefore = times } }, "3", "y", "0");
+    await RunInstalled(new(this) { HasRunBefore = false }, WithAnasPhone with { Timing = new() { WarnMinutesBefore = times } }, "1", "y", "0");
 
     Assert.Contains(expected, Output, StringComparison.Ordinal);
+    Assert.True(_saved!.Assignments[0].Enabled);
+  }
+
+  /// <summary>A quick switch: it is the first entry, needs no question, and keeps everything else.</summary>
+  [Fact]
+  public async Task TheRules_CanBeDisabledAndEnabledAgain_WithoutAQuestion()
+  {
+    var extra = new ExtraTime(At(17), At(19));
+    var enabled = Enabled(extra);
+
+    await RunInstalled(new(this), enabled, "1", "0");
+    Assert.Equal([enabled.Assignments[0] with { Enabled = false }], _saved!.Assignments);
+    Assert.Contains("  1  Disable the screen time rules for kid", Output, StringComparison.Ordinal);
+    Assert.Contains("  1  Enable the screen time rules for kid", Output, StringComparison.Ordinal);
+
+    await RunInstalled(new(this), _saved, "1", "0");
+    Assert.Equal(enabled.Assignments, _saved!.Assignments);
+    Assert.DoesNotContain("[y/N]", Output, StringComparison.Ordinal);
+    Assert.DoesNotContain("sign-in screen", Output, StringComparison.Ordinal);
   }
 
   [Fact]
-  public async Task Locking_CanBeSwitchedLater_AndKeepsEverythingElse()
+  public async Task EnablingThatWouldLockNow_NeedsAYes()
   {
-    await RunInstalled(new(this) { Allowed = false }, WithAnasPhone, "3", "y", "0");
-    Assert.Equal([WithAnasPhone.Assignments[0] with { Lock = true }], _saved!.Assignments);
+    await RunInstalled(new(this) { State = _ => FakeInstalled.Locked }, WithAnasPhone, "1", "", "0");
+    Assert.Null(_saved);
     Assert.Contains("This would lock kid right now.", Output, StringComparison.Ordinal);
 
-    var on = _saved;
-    // Another device does not switch it off.
-    await RunInstalled(new(this), on, "2", "1", "2", "0");
-    Assert.Equal(("ana-tablet", true), (_saved!.Assignments[0].FollowedDevice.Id, _saved.Assignments[0].Lock));
+    await RunInstalled(new(this) { State = _ => FakeInstalled.Locked }, WithAnasPhone, "1", "y", "0");
+    Assert.True(_saved!.Assignments[0].Enabled);
+  }
 
-    // Switching it off needs no further question.
-    await RunInstalled(new(this), on, "3", "0");
-    Assert.Equal(WithAnasPhone.Assignments, _saved!.Assignments);
+  /// <summary>Another device does not switch it off.</summary>
+  [Fact]
+  public async Task ChangingTheDevice_KeepsTheRulesEnabled()
+  {
+    await RunInstalled(new(this), Enabled(), "3", "1", "2", "0");
+
+    Assert.Equal(("ana-tablet", true), (_saved!.Assignments[0].FollowedDevice.Id, _saved.Assignments[0].Enabled));
+  }
+
+  /// <summary>It is added to the next lock, or counts from now when it is locked already. The clock says 18:00.</summary>
+  [Theory]
+  [InlineData(21, "15m", 21, 15)]
+  [InlineData(21, "", 21, 30)]
+  [InlineData(21, "24h", 45, 0)]
+  [InlineData(null, "1h 30m", 19, 30)]
+  public async Task ExtraTime_IsAddedToTheNextLock_OrToNow(int? locksAt, string answer, int hour, int minute)
+  {
+    var installed = new FakeInstalled(this) { State = a => a.ExtraTime is { } extra ? new(true, extra.Until, LockReason.Bedtime, null, null) { ExtraEnds = extra.Until } : locksAt is { } at ? new(true, At(at), LockReason.Bedtime, null, null) : FakeInstalled.Locked };
+    var until = At(0).AddHours(hour).AddMinutes(minute);
+
+    await RunInstalled(installed, Enabled(), "1", "soon", "24h 1m", answer, "", "0");
+
+    Assert.Equal([Enabled(new(At(18), until)).Assignments[0]], _saved!.Assignments);
+    Assert.Contains("  1  Give kid extra time", Output, StringComparison.Ordinal);
+    Assert.Contains(locksAt is null ? "kid is locked. What you enter counts from now." : "So far, kid can use the PC until 21:00. What you enter is added to that.", Output, StringComparison.Ordinal);
+    Assert.Equal(2, Output.Split("Enter minutes, hours or both, up to 24 hours. For longer, disable the screen time rules.").Length - 1);
+    Assert.Contains($"Let kid use the PC until {DecisionText.Clock(until, At(18), Zagreb)}? [Y/n]", Output, StringComparison.Ordinal);
+
+    await RunInstalled(installed, Enabled(), "1", "15m", "n", "0");
+    Assert.Null(_saved);
+  }
+
+  [Fact]
+  public async Task MoreExtraTime_IsAddedToItsEnd()
+  {
+    var installed = new FakeInstalled(this) { State = a => new(true, a.ExtraTime!.Until, LockReason.Bedtime, null, null) { ExtraEnds = a.ExtraTime.Until } };
+
+    await RunInstalled(installed, Enabled(new(At(17), At(22))), "1", "30m", "", "1", "15m", "", "0");
+
+    Assert.Equal(new(At(18), At(22, 45)), _saved!.Assignments[0].ExtraTime);
+    Assert.Contains("  1  Give kid more extra time", Output, StringComparison.Ordinal);
+  }
+
+  [Fact]
+  public async Task ExtraTime_CanBeEnded_WithAQuestionWhenThatLocks()
+  {
+    var given = Enabled(new(At(17), At(22)));
+    ChildState Running(ChildState without, Assignment a) => a.ExtraTime is null ? without : new(true, At(22), LockReason.Bedtime, null, null) { ExtraEnds = At(22) };
+
+    await RunInstalled(new(this) { State = a => Running(FakeInstalled.Locked, a) }, given, "2", "", "0");
+    Assert.Null(_saved);
+    Assert.Contains("  2  End the extra time of kid", Output, StringComparison.Ordinal);
+    Assert.Contains("This locks kid right now.", Output, StringComparison.Ordinal);
+
+    await RunInstalled(new(this) { State = a => Running(FakeInstalled.Locked, a) }, given, "2", "y", "0");
+    Assert.Equal(Enabled().Assignments, _saved!.Assignments);
+
+    await RunInstalled(new(this) { State = a => Running(FakeInstalled.Free, a) }, given, "2", "0");
+    Assert.Equal(Enabled().Assignments, _saved!.Assignments);
+    Assert.DoesNotContain("right now", Output, StringComparison.Ordinal);
+  }
+
+  /// <summary>There is nothing to put off then. At 18:00, a day later is the last that counts.</summary>
+  [Theory]
+  [InlineData(true, 18, 0, true)]
+  [InlineData(true, 18, 1, false)]
+  [InlineData(true, null, 0, false)]
+  [InlineData(false, 18, 0, false)]
+  public async Task ExtraTime_IsOnlyOfferedWhenSomethingLocksWithinADay(bool enabled, int? hour, int minute, bool expected)
+  {
+    var state = hour is { } h ? new ChildState(true, At(h, minute, day: 26), LockReason.Bedtime, null, null) : FakeInstalled.Free;
+
+    await RunInstalled(new(this) { State = _ => state }, enabled ? Enabled() : WithAnasPhone, "0");
+
+    Assert.Equal(expected, Output.Contains("extra time", StringComparison.Ordinal));
+  }
+
+  /// <summary>Somebody can unlock the device in Family Link while the menu is open.</summary>
+  [Fact]
+  public async Task WhenNothingLocksAnymore_NoExtraTimeIsSaved()
+  {
+    var looks = 0;
+
+    await RunInstalled(new(this) { State = _ => looks++ == 0 ? FakeInstalled.Locked : FakeInstalled.Free }, Enabled(), "1", "0");
+
+    Assert.Null(_saved);
+    Assert.Contains("Nothing locks kid within the next 24 hours anymore.", Output, StringComparison.Ordinal);
   }
 
   /// <summary>Otherwise the only administrator of a PC could be locked out.</summary>
   [Fact]
   public async Task WhoeverRunsSetup_CannotBeLocked()
   {
-    // Add "parent", which is an administrator, and then try to switch locking on.
-    await RunInstalled(new(this), Empty, "2", "y", "1", "1", "3", "0");
+    // Add "parent", which is an administrator, and then try to enable the rules.
+    await RunInstalled(new(this), Empty, "2", "y", "1", "1", "1", "0");
 
-    Assert.False(Assert.Single(_saved!.Assignments).Lock);
-    Assert.Contains("You are using parent yourself, so it cannot be locked.", Output, StringComparison.Ordinal);
+    Assert.False(Assert.Single(_saved!.Assignments).Enabled);
+    Assert.Contains("You are using parent yourself, so the rules cannot be enabled for it.", Output, StringComparison.Ordinal);
   }
 
   /// <summary>Nothing is locked then.</summary>
   [Fact]
-  public async Task ByHand_LockingIsNotMentioned()
+  public async Task ByHand_NeitherTheSwitchNorExtraTimeIsOffered()
   {
     await Run("1", "1", "1", "0");
 
-    Assert.DoesNotContain("Locking", Output, StringComparison.OrdinalIgnoreCase);
-    Assert.DoesNotContain("more time", Output, StringComparison.Ordinal);
+    Assert.DoesNotContain("the screen time rules", Output, StringComparison.OrdinalIgnoreCase);
+    Assert.DoesNotContain("extra time", Output, StringComparison.OrdinalIgnoreCase);
+    Assert.DoesNotContain("longer", Output, StringComparison.Ordinal);
   }
 
   [Theory]
@@ -363,41 +479,43 @@ public sealed class SetupTests
   [InlineData(20, "", 44, 0)]
   // It has ended already, so it counts from now.
   [InlineData(17, "1h 30m", 19, 30)]
-  public async Task MoreTime_CountsFromTheEnd_OrFromNow(int end, string answer, int hour, int minute)
+  public async Task KeepingTheRulesLonger_CountsFromTheEnd_OrFromNow(int end, string answer, int hour, int minute)
   {
     var installed = new FakeInstalled(this) { GraceEnd = At(end) };
 
-    await RunInstalled(installed, WithAnasPhone, "5", "soon", answer, "", "0");
+    await RunInstalled(installed, WithAnasPhone, "2", "soon", answer, "", "0");
 
     Assert.Equal(At(0).AddHours(hour).AddMinutes(minute), _saved!.GracePeriod.ExtendedUntil);
     Assert.Contains("Enter minutes, hours or both, up to 8760 hours.", Output, StringComparison.Ordinal);
 
-    await RunInstalled(installed, WithAnasPhone, "5", "15m", "n", "0");
+    await RunInstalled(installed, WithAnasPhone, "2", "15m", "n", "0");
     Assert.Null(_saved);
   }
 
   [Fact]
-  public async Task MoreTime_IsOnlyOfferedDuringOrAfterAGracePeriod()
+  public async Task KeepingTheRulesLonger_IsOnlyOfferedDuringOrAfterAGracePeriod()
   {
     await RunInstalled(new(this), WithAnasPhone, "0");
 
-    Assert.DoesNotContain("Allow more time", Output, StringComparison.Ordinal);
+    Assert.DoesNotContain("Keep the last known rules", Output, StringComparison.Ordinal);
   }
 
   /// <summary>That is when it is needed most, and the parent may not want to sign in now.</summary>
   [Theory]
   [InlineData(ReadProblem.SignedOut)]
   [InlineData(ReadProblem.BrowserFailed)]
-  public async Task WhenFamilyLinkCannotBeRead_MoreTimeAndLockingCanStillBeChanged(ReadProblem problem)
+  public async Task WhenFamilyLinkCannotBeRead_WhatConcernsThePC_CanStillBeChanged(ReadProblem problem)
   {
     _reader.Problem = new(problem, "It does not work.");
     string[] noSignIn = problem == ReadProblem.SignedOut ? ["n"] : [];
+    var installed = new FakeInstalled(this) { GraceEnd = At(17), State = _ => FakeInstalled.Locked };
 
-    // Remove, locking, more time.
-    Assert.True(await RunInstalled(new(this) { GraceEnd = At(17) }, WithAnasPhone, [.. noSignIn, "3", "2h", "y", "1", "y", "0"]));
+    // Enable the rules, keep the last known ones longer, and give extra time.
+    Assert.True(await RunInstalled(installed, WithAnasPhone, [.. noSignIn, "1", "y", "3", "2h", "y", "1", "1h", "y", "0"]));
 
     Assert.Equal(At(20), _saved!.GracePeriod.ExtendedUntil);
-    Assert.True(_saved.Assignments[0].Lock);
+    Assert.True(_saved.Assignments[0].Enabled);
+    Assert.Equal(new(At(18), At(19)), _saved.Assignments[0].ExtraTime);
     Assert.DoesNotContain("Add a Windows account", Output, StringComparison.Ordinal);
     Assert.DoesNotContain("Change whom", Output, StringComparison.Ordinal);
 

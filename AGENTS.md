@@ -115,7 +115,9 @@ There is no `.editorconfig` in this repository. Follow the surrounding code.
 - **The build of `FamilyLinkWindows` puts the child's app into `child-app/`,** with a target in its project file and not with a `ProjectReference`, as the app needs Windows. Everything that works without Windows belongs into `FamilyLinkWindows.Messages`.
 - **`ChildAppNames.NotificationId` must not change,** as Windows keeps for it whether an account allows urgent notifications.
 - **No test may lock a session,** as that would disconnect whoever runs it. Tests use a stand-in for `IWindowsSessions`, and only list the real sessions.
-- **`--setup` has to work without Family Link and without the reader,** as that is when a parent has to allow more time.
+- **`--setup` has to work without Family Link and without the reader,** as that is when a parent has to give extra time, or keep the last known rules for longer. So neither may start the reader again: use `SaveForDecider`.
+- **Extra time is not bonus time.** Bonus time comes from Family Link and does not count as used time. Extra time is given on the PC, only puts off the lock, and counts. It stays in the settings after its end, so always ask `KnownRules.ExtraEnds`.
+- **While the rules are disabled, the used time is not known.** It is not counted then, so anything about the daily limit must not look as if it could be reached.
 - **App usage arrives late.** Settings and locks show up within seconds, but per-app usage has been seen to lag by about 40 minutes.
 - **Never write a parent's Google cookies or tokens anywhere.** Requests run inside the signed-in browser page, so the code never needs to copy them. Never commit real account ids, device ids, names or captured answers either.
 - `.gitignore` ignores `.vscode/` but re-includes `settings.json`, `tasks.json`, `launch.json` and `extensions.json`. Any other `.vscode/` file must be re-included there before it can be committed.

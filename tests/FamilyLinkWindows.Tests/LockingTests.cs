@@ -230,7 +230,7 @@ public sealed class LockingTests : IDisposable
     Assert.Equal([1], _sessions.Disconnected);
   }
 
-  private static readonly Settings Locking = new() { TimeZone = Zagreb.Id, Assignments = [AnasPhone with { Lock = true }, IvosPhone] };
+  private static readonly Settings Locking = new() { TimeZone = Zagreb.Id, Assignments = [AnasPhone with { Enabled = true }, IvosPhone] };
 
   /// <summary>Leaves what the reader would.</summary>
   private void Report(DateTimeOffset at, ScreenTimeRules rules, DateTimeOffset? failingSince = null) => new LastRules(_data.LastRulesFile).Save(
@@ -238,7 +238,7 @@ public sealed class LockingTests : IDisposable
     new(at, null, failingSince is null ? new Dictionary<Assignment, ReadFailure>()
       : new[] { AnasPhone, IvosPhone }.ToDictionary(a => a, _ => new ReadFailure(null, "It does not work."))));
 
-  private static readonly ScreenTimeRules Lock = new() { Action = new ParentAction.Lock() };
+  private static readonly ScreenTimeRules Lock = new() { Action = new ParentAction.Lock(At(12)) };
 
   /// <summary>Both use the PC. Returns who is disconnected.</summary>
   private int[] Step(DeciderLoop decider, DateTimeOffset now)
@@ -253,7 +253,7 @@ public sealed class LockingTests : IDisposable
 
   /// <summary>Both accounts have the same rules, but only one is locked.</summary>
   [Fact]
-  public void OnlyWhereItIsSwitchedOn_ItLocks_UntilTheRulesAllowItAgain()
+  public void OnlyWhereTheRulesAreEnabled_ItLocks_UntilTheRulesAllowItAgain()
   {
     var decider = new DeciderLoop(_data, _log, At(18), _lock);
     Locking.Save(_data.SettingsFile);
@@ -268,7 +268,7 @@ public sealed class LockingTests : IDisposable
 
     Assert.Equal(
       [
-        "Locking is on for kid.",
+        "The screen time rules are enabled for kid.",
         "kid: allowed, and nothing is planned.", "ivo: allowed, and nothing is planned.",
         "kid: locked by a parent, until a parent unlocks it.", "ivo: would lock: locked by a parent, until a parent unlocks it.",
         "kid: allowed, and nothing is planned.", "ivo: allowed, and nothing is planned.",
@@ -276,7 +276,7 @@ public sealed class LockingTests : IDisposable
   }
 
   [Fact]
-  public void LockingThatIsSwitchedWhileItRuns_AppliesAtTheNextLook()
+  public void RulesThatAreEnabledOrDisabledWhileItRuns_AppliesAtTheNextLook()
   {
     var decider = new DeciderLoop(_data, _log, At(22), _lock);
     Report(At(22), Weekly);
@@ -306,7 +306,7 @@ public sealed class LockingTests : IDisposable
     Assert.Empty(Step(new(_data, _log, At(18)), At(18)));
 
     Assert.Contains(_log.Lines, l => l.Text.StartsWith("kid: would lock: ", StringComparison.Ordinal));
-    Assert.DoesNotContain(_log.Lines, l => l.Text.StartsWith("Locking", StringComparison.Ordinal));
+    Assert.DoesNotContain(_log.Lines, l => l.Text.StartsWith("The screen time rules", StringComparison.Ordinal));
   }
 
   /// <summary>A mistake in the file must neither lock nor unlock.</summary>
@@ -387,5 +387,38 @@ public sealed class LockingTests : IDisposable
     Assert.Contains(sessions, s => s.Id == me.SessionId);
     // Windows' own session, which never has a desktop.
     Assert.False(sessions.Single(s => s.Id == 0).IsInUse);
+  }
+
+  /// <summary>Against a lock that is older, until a parent makes a new one, which the reader brings.</summary>
+  [Fact]
+  public void ExtraTime_UnlocksWithinOneLook_AndANewerLockEndsIt()
+  {
+    var decider = new DeciderLoop(_data, _log, At(18), _lock);
+    Locking.Save(_data.SettingsFile);
+    Report(At(18), Lock);
+    Assert.Equal([1], Step(decider, At(18)));
+
+    (Locking with { Assignments = [Locking.Assignments[0] with { ExtraTime = new(At(18), At(20)) }, IvosPhone] }).Save(_data.SettingsFile);
+    Assert.Empty(Step(decider, At(18, 1)));
+    Report(At(18, 5), new() { Action = new ParentAction.Lock(At(18, 4)) });
+    Assert.Equal([1], Step(decider, At(18, 5)));
+    // Unlocking it brings back what is left.
+    Report(At(18, 10), new() { Action = new ParentAction.Unlock(At(18, 9)) });
+    Assert.Empty(Step(decider, At(18, 10)));
+    Assert.EndsWith("Extra time until 20:00.", _log.Lines[^2].Text, StringComparison.Ordinal);
+  }
+
+  /// <summary>That is when the grace period ends, so when it is needed most.</summary>
+  [Fact]
+  public void ExtraTime_WorksWithABrokenReader()
+  {
+    var decider = new DeciderLoop(_data, _log, At(18), _lock);
+    Locking.Save(_data.SettingsFile);
+    Report(At(18), new(), failingSince: At(17, day: 24));
+    Assert.Equal([1], Step(decider, At(18)));
+
+    (Locking with { Assignments = [Locking.Assignments[0] with { ExtraTime = new(At(18), At(20)) }] }).Save(_data.SettingsFile);
+    Assert.Empty(Step(decider, At(19, 59)));
+    Assert.Equal([1], Step(decider, At(20)));
   }
 }

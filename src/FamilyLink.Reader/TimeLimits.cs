@@ -312,7 +312,7 @@ internal sealed class TimeLimits
     return action[2].Number() switch
     {
       // 7 keeps the apps that are always allowed.
-      1 or 7 => new ParentAction.Lock(),
+      1 or 7 => new ParentAction.Lock(action[1].Moment()),
       // 3 is what the app sends when a parent unlocks during bedtime.
       3 or 4 => new ParentAction.Unlock(action[1].Moment()),
       6 => new ParentAction.Bonus(action[1].Moment(), TimeSpan.FromMilliseconds(Duration(action[10][0]))),

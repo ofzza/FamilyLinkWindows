@@ -1,6 +1,6 @@
 namespace FamilyLink.Core;
 
-public enum AccessReason { NoRestriction, BonusTime, LockedByParent, Bedtime, SchoolTime, DailyLimitReached, RulesTooOld }
+public enum AccessReason { NoRestriction, ExtraTime, BonusTime, LockedByParent, Bedtime, SchoolTime, DailyLimitReached, RulesTooOld }
 
 /// <param name="Until">When this decision ends if nothing else changes; null if it has no known end.</param>
 public sealed record AccessDecision(bool Allowed, AccessReason Reason, DateTimeOffset? Until);
@@ -24,6 +24,9 @@ public sealed class ScreenTimePolicy(TimeZoneInfo timeZone)
     return TimeOnly.FromDateTime(local.DateTime) < rules.LimitResetsAt ? date.AddDays(-1) : date;
   }
 
+  /// <summary>When the day of <see cref="LimitDay"/> has begun.</summary>
+  public DateTimeOffset LimitDayStart(ScreenTimeRules rules, DateTimeOffset now) => Instant(LimitDay(rules, now), rules.LimitResetsAt);
+
   /// <summary>The daily limit that applies now, or <see langword="null"/> when there is none.</summary>
   public TimeSpan? DailyLimit(ScreenTimeRules rules, DateTimeOffset now) => LimitOn(rules, LimitDay(rules, now));
 
@@ -38,10 +41,14 @@ public sealed class ScreenTimePolicy(TimeZoneInfo timeZone)
 
   /// <summary>
   /// Decides for rules that may be old: they apply until their grace period ends, and then nothing is allowed until
-  /// they can be read again.
+  /// they can be read again. Extra time overrules all of that.
   /// </summary>
   public AccessDecision Evaluate(KnownRules known, GracePeriods periods, ScreenTimeUsage usage, DateTimeOffset now)
   {
+    if (known.ExtraEnds(now) is { } extraEnds)
+    {
+      return new(true, AccessReason.ExtraTime, extraEnds);
+    }
     var end = known.GraceEnds(periods);
     if (end <= now)
     {
@@ -62,9 +69,9 @@ public sealed class ScreenTimePolicy(TimeZoneInfo timeZone)
     {
       return new(false, AccessReason.LockedByParent, null);
     }
-    if (rules.Action is ParentAction.Bonus bonus && bonus.At <= now && now < bonus.At + bonus.Duration)
+    if (rules.BonusEnds(now) is { } bonusEnds)
     {
-      return new(true, AccessReason.BonusTime, bonus.At + bonus.Duration);
+      return new(true, AccessReason.BonusTime, bonusEnds);
     }
 
     var unlockedAt = (rules.Action as ParentAction.Unlock)?.At;

@@ -56,7 +56,7 @@ internal sealed record RulesReport(DateTimeOffset At, ReadFailure? General, IRea
 internal sealed class LastRules(string path)
 {
   /// <summary>Has to change when the rules are kept in another form, as an old file would otherwise lose some of them.</summary>
-  private const int CurrentVersion = 3;
+  private const int CurrentVersion = 4;
 
   private sealed record Saved(int Version, IReadOnlyList<KnownEntry> Entries, SavedAttempt? LastAttempt);
 

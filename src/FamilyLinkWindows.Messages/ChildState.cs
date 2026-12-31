@@ -35,6 +35,9 @@ public sealed record ChildState(bool IsAllowed, DateTimeOffset? LocksAt, LockRea
   /// <summary>When the bonus time that is running now ends, or <see langword="null"/> without any. Until then, none of the daily limit is used.</summary>
   public DateTimeOffset? BonusEnds { get; init; }
 
+  /// <summary>When the extra time that a parent has given on the PC ends, or <see langword="null"/> without any. Nothing locks until then.</summary>
+  public DateTimeOffset? ExtraEnds { get; init; }
+
   /// <summary>After how many minutes without a sign of somebody the app reports that nobody is there, or <see langword="null"/> for never.</summary>
   public int? PauseAfterMinutes { get; init; }
 

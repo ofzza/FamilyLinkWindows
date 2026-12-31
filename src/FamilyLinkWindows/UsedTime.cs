@@ -44,15 +44,20 @@ internal sealed class DeciderFile(string path)
   }
 
   /// <summary>For <c>--setup</c>, which only shows it.</summary>
-  public ScreenTimeUsage Find(string accountId, DateOnly day)
+  public ScreenTimeUsage Find(string accountId, DateOnly day) => TryFind(accountId)?.On(day) ?? new(TimeSpan.Zero);
+
+  /// <summary>Whether the child's app has run in the account before. Not when that is unknown.</summary>
+  public bool IsWelcomed(string accountId) => TryFind(accountId)?.IsWelcomed == true;
+
+  private AccountMemory? TryFind(string accountId)
   {
     try
     {
-      return Read().FirstOrDefault(a => a.AccountId.Equals(accountId, StringComparison.OrdinalIgnoreCase))?.On(day) ?? new(TimeSpan.Zero);
+      return Read().FirstOrDefault(a => a.AccountId.Equals(accountId, StringComparison.OrdinalIgnoreCase));
     }
     catch (SettingsException)
     {
-      return new(TimeSpan.Zero);
+      return null;
     }
   }
 

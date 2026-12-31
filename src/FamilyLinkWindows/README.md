@@ -1,6 +1,6 @@
 # FamilyLinkWindows
 
-The program. It has two services: the **reader** reads Family Link with few rights, and the **decider** decides from that what the PC does, with full rights. It locks the Windows accounts for which a parent has switched that on, and only reports what it would do for all others (a dry run). By hand, both run in one window and work in the same way, but nothing is ever locked. It is built on [`DotNetSelfManagedService`](https://github.com/ofzza/DotNetSelfManagedService), which describes the other flags.
+The program. It has two services: the **reader** reads Family Link with few rights, and the **decider** decides from that what the PC does, with full rights. It locks the Windows accounts for which a parent has enabled the screen time rules, and only reports what it would do for all others (a dry run). By hand, both run in one window and work in the same way, but nothing is ever locked. It is built on [`DotNetSelfManagedService`](https://github.com/ofzza/DotNetSelfManagedService), which describes the other flags.
 
 ```powershell
 FamilyLinkWindows.exe --setup              # sign in to Google, and choose which child and device the PC follows
@@ -21,26 +21,46 @@ After installing, use `--setup` **in a terminal with administrator rights**. It 
 - **Signing in always starts from scratch.** Windows needs the user's password to open the window, so the user gets a new one each time, which makes the old sign-in unreadable.
 - **The .NET Desktop Runtime** has to be on the PC for the child's app. `--install` changes nothing when it is missing, and says where to get it.
 - **After most changes**, `--setup` starts the reader again. The decider notices changes within a few seconds.
-- **The event log of Windows** (Event Viewer > Windows Logs > Application, source `FamilyLinkWindows`) says when reading fails and works again, when the reader falls silent, and whenever the decision for an account changes. Everybody can read it, so it only names Windows accounts, and never the child or the device.
+- **The event log of Windows** (Event Viewer > Windows Logs > Application, source `FamilyLinkWindows`) says when reading fails and works again, when the reader falls silent, and whenever the decision for an account changes, such as when extra time begins. It also says when the rules are enabled or disabled. Everybody can read it, so it only names Windows accounts, and never the child or the device.
 - **`--uninstall`** always deletes the Google sign-in. Windows usually only lets go of the user's folder after a restart. The user is switched off until then, and a task deletes both and itself at the next start of Windows. If the user `FamilyLinkWindows` is still there afterwards, use `--uninstall` again.
 - **A user of that name that this program has not created** is never changed, and stops the installation.
 
 ## Locking
 
-Locking is off until a parent switches it on for a Windows account, in `--setup` of the installed program.
+Nothing locks until a parent **enables the screen time rules** for a Windows account, in `--setup` of the installed program. **Disabling** them again takes one choice, without a question, and works within a few seconds. The account stays set up. Until the rules are enabled again:
+
+- nothing locks the account, not even a parent's lock in Family Link,
+- no time is counted, and the used time stays as it was. When the rules are enabled again on the same day, the count goes on from there,
+- the child's app does not run,
+- the event log goes on saying what bedtime, school time and a parent's lock would do, but only names the daily limit.
+
+Enabling them asks first when that would lock the account right now, and explains what happens when the child's app has never run there.
 
 When the rules do not allow using the PC, the decider disconnects the session of the account, which shows the sign-in screen of Windows. Programs stay open, and other accounts are not touched. Whoever signs in too early sees the desktop for less than about a second.
 
 - **The sound is muted first**, as programs go on playing. That is done once, when the lock begins, and covers every sound output that is connected then, for everybody who uses the PC. The program never switches it on again, but Windows can, for example when a remote session connects to a new sound output. An account that is locked in the background, while somebody else uses the PC, is not muted.
 - **Nothing stays locked by itself.** When the decider is stopped or removed, everybody can sign in again.
-- **Whoever runs `--setup` cannot switch it on for their own account**, so that the only administrator of a PC is never locked out. Two administrators can still lock each other. Windows' safe mode is the way out, as the program does not run there.
+- **Whoever runs `--setup` cannot enable the rules for their own account**, so that the only administrator of a PC is never locked out. Two administrators can still lock each other. Windows' safe mode is the way out, as the program does not run there.
+
+### Extra time
+
+A parent can let a child go on, before or after the PC has locked: `--setup` offers to **give extra time**, such as `15m`, `2h` or `1h 30m`, up to 24 hours at once. Until it ends, nothing locks the account: no bedtime, school time, daily limit, older lock in Family Link or grace period that has ended. Afterwards, all of them apply again.
+
+- **It is added to the next lock**, or counts from now when the PC is locked. For the daily limit, the next lock is when the time would be used up without a break. `--setup` names the end before anything is saved, and giving more adds to that end.
+- **It is offered** while the PC is locked, or would lock within 24 hours, and the rules are enabled.
+- **It works without a connection**, and when the reader does not start, as the decider only needs the settings.
+- **Locking the device in Family Link ends it**, when that is done after giving it. Unlocking the device brings back what is left. No other change in Family Link counts until it ends, such as an earlier bedtime.
+- **The used time goes on counting**, so the event log can say "40 of 10 minutes". Bonus time of Family Link still does not count.
+- **What the child does not use is lost.** `--setup` can also end it early.
+
+It is not the bonus time of Family Link, which a parent gives to the followed device there.
 
 ### The daily limit
 
 The decider counts how long each account is in use, and locks it when the daily limit of the followed device is used up. It opens again when the next day begins, at the hour that Family Link names, or when a parent raises the limit for today, gives bonus time or unlocks the device.
 
 - **The time counts while the desktop is shown.** The lock screen, another account on the screen and standby do not count, and neither does bonus time.
-- **It pauses after 5 minutes when nobody is there,** which can be changed in the [settings](#settings). Those minutes still count. Input with the mouse or the keyboard, any sound, and media that plays without one all tell that somebody is there. So music that is left on keeps the count going, and a game without sound that is played with a controller does not. Only the child's app can see this, so the time always counts when it does not run, and for accounts with locking off.
+- **It pauses after 5 minutes when nobody is there,** which can be changed in the [settings](#settings). Those minutes still count. Input with the mouse or the keyboard, any sound, and media that plays without one all tell that somebody is there. So music that is left on keeps the count going, and a game without sound that is played with a controller does not. Only the child's app can see this, so the time always counts when it does not run, as long as the rules are enabled.
 - **It also counts without a limit.** When a parent sets one during the day, the time before counts too, as on the device.
 - **The time on the PC is separate** from the time on the device, and each Windows account has its own, also when several follow the same device.
 - **A device that nobody uses can be followed too,** for example to give several children the same rules. Family Link does not seem to offer bonus time for it, as its own time never runs out. Raise its limit for today instead.
@@ -49,9 +69,9 @@ The decider counts how long each account is in use, and locks it when the daily 
 
 ## The child's app
 
-While a Windows account can be locked, the decider runs [the child's app](../FamilyLinkWindows.ChildApp/README.md) in its session. An icon next to the clock says how long the PC can be used, and how much of the daily limit and of bonus time is left, and a click on it says why it locks then. Notifications warn 15, 5 and 1 minutes before. A lock that nobody could foresee, such as one by a parent, comes at once and without a warning. These times, and those for a parent below, can be changed in the [settings](#settings).
+While the rules are enabled for a Windows account, the decider runs [the child's app](../FamilyLinkWindows.ChildApp/README.md) in its session. An icon next to the clock says how long the PC can be used, how much of the daily limit and of bonus time is left, and until when a parent has given extra time. A click on it says why it locks then. Notifications warn 15, 5 and 1 minutes before, also before extra time ends. A lock that nobody could foresee, such as one by a parent, comes at once and without a warning. These times, and those for a parent below, can be changed in the [settings](#settings).
 
-- **Sign in to the child's account once after switching locking on.** Windows asks there whether the app may send urgent notifications. Without that, the warnings do not show up during a full-screen game. The child can change the answer later.
+- **Sign in to the child's account once after enabling the rules.** Windows asks there whether the app may send urgent notifications. Without that, the warnings do not show up during a full-screen game. The child can change the answer later.
 - **When the child ends the app**, it comes back after 2 seconds. When it keeps ending, it is only tried once a minute, and the event log says so. Locking does not depend on it.
 - **While the rules cannot be read**, it asks the child to get a parent, after 30 minutes and then every hour. When the grace period is unlimited, only its window says so.
 - **It learns nothing about the family.** The decider only tells it when and why the PC locks, and how much time is left today, through a connection that only this account can use. All that the app can tell the decider is whether somebody is at the PC.
@@ -66,7 +86,7 @@ The last known rules keep applying, and it tries again every minute. This grace 
 
 After a start of Windows, the reader gets 2 minutes to report before its silence can lock the PC. Bedtime and a parent's lock apply at once.
 
-While a grace period runs, and after it has ended, `--setup` offers to **allow more time**, such as `15m`, `2h` or `1h 30m`, as often as needed. It is added to the end of the grace period, or counts from now when that has passed, and applies to all accounts. Bedtime and a parent's lock still apply. This also works while Family Link cannot be read or the reader does not start.
+While a grace period runs, and after it has ended, `--setup` offers to **keep the last known rules for longer**, such as `15m`, `2h` or `1h 30m`, as often as needed. That is added to the end of the grace period, or counts from now when that has passed, and applies to all accounts. Unlike with [extra time](#extra-time), bedtime and a parent's lock still apply. This also works while Family Link cannot be read or the reader does not start.
 
 Rules that were never read restrict nothing.
 
@@ -86,13 +106,16 @@ Other standard accounts of the PC cannot read either place, and the second one n
 | `readEveryMinutes` | How often to read the rules: 5, or 1 to 1440                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `browser`          | `edge`, or `chrome`. Each needs a sign-in of its own                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `timeZone`         | Where the hours of Family Link apply, confirmed in `--setup`. The one of Windows does not count, as a child can change it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `gracePeriod`      | `offlineHours` and `needsParentHours`: 24 each, or 0 to 8760, or `null` for unlimited. `readerStartMinutes`: 2, or 0 to 60. `extendedUntil`: set by "allow more time"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `gracePeriod`      | `offlineHours` and `needsParentHours`: 24 each, or 0 to 8760, or `null` for unlimited. `readerStartMinutes`: 2, or 0 to 60. `extendedUntil`: set by "Keep the last known rules for longer"                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `timing`           | `decideEverySeconds`: how often the decider looks at the rules and the clock, 5, or 1 to 60. `checkSessionsEveryMilliseconds`: how often it looks for an early sign-in while an account is locked, 250, or 100 to 5000. `warnMinutesBefore`: when to warn the child, `[15, 5, 1]`, or up to 10 numbers from 1 to 1440, or `[]` for never. `askForParentAfterMinutes`: when the child is asked to get a parent while the rules cannot be read, 30, or 0 to 1440. `askForParentEveryMinutes`: how often then, 60, or 1 to 1440. `pauseAfterMinutes`: after how long without a sign of somebody the time stops counting, 5, or 1 to 1440, or `null` for never |
 | `assignments`      | The Windows accounts, each with the child and the followed device it belongs to                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `lock`             | In an assignment: whether the account is really locked. Off, and only used by the installed program                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `enabled`          | In an assignment: whether the rules apply. Off, and only used by the installed program                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `extraTime`        | In an assignment: the extra time that was given last, `givenAt` and `until`, or `null`. Set by `--setup`, and at most 2 days long                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `enforce`          | In an assignment: which restrictions apply. `parentLock`, `bedtime` and `dailyLimit` are on, and `schoolTime` is off                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
-`last-rules.json` holds the last known rules, and `family.json` the children with their addresses and devices, for `--setup`. Neither is meant to be changed by hand. A file that cannot be used is replaced at the next read. The reader notes every attempt to read in `last-rules.json`, also a failed one, so that the decider can tell when it has stopped. `decider.json` holds the used time of each account, and whether the child's app has run there before. The decider saves it every minute, and counts from zero when it cannot be used. By hand, nothing is counted, and the daily limit is only shown.
+`last-rules.json` holds the last known rules, and `family.json` the children with their addresses and devices, for `--setup`. Neither is meant to be changed by hand. A file that cannot be used is replaced at the next read. The reader notes every attempt to read in `last-rules.json`, also a failed one, so that the decider can tell when it has stopped. Settings from a version that had `lock` instead of `enabled` are refused. Rename it in the file, or set everything up again.
+
+`decider.json` holds the used time of each account, and whether the child's app has run there before. The decider saves it every minute, and counts from zero when it cannot be used. By hand, nothing is counted, and the daily limit is only shown.
 
 Accounts of a domain or a company are not offered.
 
@@ -103,7 +126,7 @@ Accounts of a domain or a company are not offered.
 | `Program.cs`              | Decides between `--setup` and everything else                                           |
 | `ProgramSetup.cs`         | Describes the program to the library, and starts its services                           |
 | `SetupCommand.cs`         | Runs `--setup`, for the installed program or for what runs by hand                      |
-| `Setup.cs`                | Asks the parent whom to follow                                                          |
+| `Setup.cs`                | Asks the parent whom to follow, and offers extra time and the switch for the rules      |
 | `SetupQuestions.cs`       | What is asked before installing and uninstalling                                        |
 | `Settings.cs`             | The settings file, and which restrictions apply                                         |
 | `DataDirectory.cs`        | Where everything is kept, for one running copy at a time                                |

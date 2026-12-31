@@ -98,10 +98,10 @@ public sealed class RealInstallationTests
       // Nobody has this account, so nobody is locked, but the decider has to look at every session.
       await Run("FamilyLinkWindows.reader", 0, "--stop");
       start = DateTimeOffset.UtcNow;
-      var assignment = new Assignment(new("S-1-5-21-1-1-1-1001", "test-account"), new("c", "test-child"), new("d", "test-device")) { Lock = true };
+      var assignment = new Assignment(new("S-1-5-21-1-1-1-1001", "test-account"), new("c", "test-child"), new("d", "test-device")) { Enabled = true };
       new Settings { TimeZone = "Europe/Zagreb", Assignments = [assignment] }.Save(Path.Combine(Data, "shared", "settings.json"));
       new LastRules(LastRulesFile).Save(
-        new Dictionary<Assignment, KnownRules> { [assignment] = new(new() { Action = new ParentAction.Lock() }, start) },
+        new Dictionary<Assignment, KnownRules> { [assignment] = new(new() { Action = new ParentAction.Lock(start) }, start) },
         new(start, null, new Dictionary<Assignment, ReadFailure>()));
       var used = new AccountMemory("S-1-5-21-1-1-1-1002", new(2026, 12, 25), 1234, null, true);
       Decider.Save([used]);
@@ -111,7 +111,7 @@ public sealed class RealInstallationTests
       Assert.Equal(user, _user.Find());
       Assert.True(HasNotifications());
       Assert.True(File.Exists(ChildApp));
-      await WaitForEvent("Locking is on for test-account.");
+      await WaitForEvent("The screen time rules are enabled for test-account.");
       await WaitForEvent("test-account: locked by a parent");
       // A failure would show up at the first look at the sessions, right after that.
       await Task.Delay(2000, TestContext.Current.CancellationToken);

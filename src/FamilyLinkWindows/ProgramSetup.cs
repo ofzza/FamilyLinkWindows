@@ -84,7 +84,7 @@ internal static class ProgramSetup
         new()
         {
           Name = Decider,
-          Description = "Locks Windows accounts when the rules say so, where a parent has switched that on.",
+          Description = "Locks Windows accounts when the rules say so, where a parent has enabled them.",
           // Only such a service can lock the session of another user.
           Account = ServiceAccount.FullRights,
           AllowRunningNextToService = runsNextToService,

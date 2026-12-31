@@ -30,7 +30,7 @@ public sealed class ReaderLoopTests : IDisposable
   [Fact]
   public async Task TheRulesAndTheFamily_EndUpInFiles()
   {
-    _reader.Rules["ana-phone"] = new() { Action = new ParentAction.Lock() };
+    _reader.Rules["ana-phone"] = new() { Action = new ParentAction.Lock(At(12)) };
 
     await Run(At(18, 1), AnasPhone);
 

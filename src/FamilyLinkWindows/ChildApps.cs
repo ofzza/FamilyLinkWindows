@@ -33,7 +33,7 @@ internal interface IChildPrograms
 }
 
 /// <summary>
-/// Keeps the child's app running for the accounts that can be locked, and tells it what applies. Locking never depends on
+/// Keeps the child's app running for the accounts whose rules are enabled, and tells it what applies. Locking never depends on
 /// this.
 /// </summary>
 /// <param name="sessions">The sessions of Windows.</param>

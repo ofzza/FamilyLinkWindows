@@ -78,7 +78,7 @@ public sealed class InstalledReaderTests : IDisposable
   public async Task AfterAChange_ItWaitsForTheNextRead()
   {
     Report();
-    _windows.OnStart = () => Report(rules: new() { Action = new ParentAction.Lock() });
+    _windows.OnStart = () => Report(rules: new() { Action = new ParentAction.Lock(At(12)) });
 
     _reader.Save(new() { TimeZone = Zagreb.Id, Assignments = [AnasPhone] });
 
@@ -91,16 +91,45 @@ public sealed class InstalledReaderTests : IDisposable
   [Fact]
   public void TheUsedTime_IsShown_AsTheDeciderHasSavedIt()
   {
-    var settings = new Settings { TimeZone = Zagreb.Id, Assignments = [AnasPhone with { Lock = true }] };
+    var settings = new Settings { TimeZone = Zagreb.Id, Assignments = [AnasPhone with { Enabled = true }] };
     Report(rules: new() { DailyLimits = new Dictionary<DayOfWeek, int> { [DayOfWeek.Friday] = 120 } });
     Assert.Equal("Now for kid: allowed until the time for today is used up. 0 of 120 minutes are used today.", _reader.Describe(settings)[0]);
-    Assert.True(_reader.IsAllowed(settings, settings.Assignments[0]));
+    Assert.True(_reader.FindState(settings, settings.Assignments[0]).IsAllowed);
 
     new DeciderFile(_data.DeciderFile).Save([new(AnasPhone.Account.Id.ToLowerInvariant(), new(2026, 12, 25), 45.9 * 60, null, true)]);
     Assert.Equal("Now for kid: allowed until the time for today is used up. 45 of 120 minutes are used today.", _reader.Describe(settings)[0]);
 
     new DeciderFile(_data.DeciderFile).Save([new(AnasPhone.Account.Id, new(2026, 12, 25), 120 * 60, At(17), true)]);
-    Assert.False(_reader.IsAllowed(settings, settings.Assignments[0]));
+    Assert.False(_reader.FindState(settings, settings.Assignments[0]).IsAllowed);
+  }
+
+  /// <summary>As if the rules were enabled, as that is what a parent has to know before enabling them.</summary>
+  [Fact]
+  public void WhatWouldApply_CountsTheUsedTime_AlsoWhileTheRulesAreDisabled()
+  {
+    var settings = new Settings { TimeZone = Zagreb.Id, Assignments = [AnasPhone] };
+    Report(rules: new() { DailyLimits = new Dictionary<DayOfWeek, int> { [DayOfWeek.Friday] = 120 } });
+    new DeciderFile(_data.DeciderFile).Save([new(AnasPhone.Account.Id, new(2026, 12, 25), 90 * 60, null, true)]);
+
+    Assert.Equal(At(18, 30), _reader.FindState(settings, AnasPhone).LocksAt);
+    Assert.Equal("Now for kid: allowed, and nothing is planned. Daily limit of 120 minutes, which only counts while the rules are enabled.", _reader.Describe(settings)[0]);
+
+    new DeciderFile(_data.DeciderFile).Save([new(AnasPhone.Account.Id, new(2026, 12, 25), 120 * 60, At(17), true)]);
+    Assert.False(_reader.FindState(settings, AnasPhone).IsAllowed);
+    var extra = _reader.FindState(settings, AnasPhone with { ExtraTime = new(At(17), At(19)) });
+    Assert.Equal((true, At(19), At(19)), (extra.IsAllowed, extra.LocksAt, extra.ExtraEnds));
+  }
+
+  [Fact]
+  public void WhetherTheChildsAppHasRun_ComesFromTheDecider()
+  {
+    Assert.False(_reader.IsWelcomed(AnasPhone));
+    new DeciderFile(_data.DeciderFile).Save([new(AnasPhone.Account.Id, default, 0, null, true), new(IvosPhone.Account.Id, default, 0, null, false)]);
+    Assert.True(_reader.IsWelcomed(AnasPhone));
+    Assert.False(_reader.IsWelcomed(IvosPhone));
+
+    File.WriteAllText(_data.DeciderFile, "damaged");
+    Assert.False(_reader.IsWelcomed(AnasPhone));
   }
 
   [Fact]
@@ -141,15 +170,16 @@ public sealed class InstalledReaderTests : IDisposable
   [Fact]
   public async Task WithABrokenReader_TheLastReadStillCounts_AndMoreTimeCanBeSaved()
   {
-    Report(rules: new() { Action = new ParentAction.Lock() });
+    Report(rules: new() { Action = new ParentAction.Lock(At(12)) });
     var settings = new Settings { TimeZone = Zagreb.Id, Assignments = [AnasPhone] };
     _windows.IsRunning = false;
     _windows.FailsAt = "start";
 
     Assert.Contains("start failed.", _reader.EnsureRunning(), StringComparison.Ordinal);
     Assert.Equal(2, (await _reader.ListChildrenAsync(Token)).Count);
-    Assert.False(_reader.IsAllowed(settings, AnasPhone));
+    Assert.False(_reader.FindState(settings, AnasPhone).IsAllowed);
     _windows.Steps.Clear();
+    Assert.True(_reader.FindState(settings, AnasPhone with { ExtraTime = new(At(18), At(19)) }).IsAllowed);
     _reader.SaveForDecider(settings with { GracePeriod = new() { ExtendedUntil = At(20) } });
 
     Assert.Equal(At(20), Settings.Load(_data.SettingsFile).GracePeriod.ExtendedUntil);

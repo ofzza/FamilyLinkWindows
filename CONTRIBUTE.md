@@ -38,17 +38,18 @@ Every project lives in its own directory under `src/` or `tests/`, is registered
 
 Terms used across code, comments and documentation. Use them as defined here. A new concept is added to this list in the change that introduces it (an agent proposes it first, see [WORKFLOW.md](./WORKFLOW.md) › "Glossary").
 
-| Term            | Meaning                                                                                 |
-| --------------- | --------------------------------------------------------------------------------------- |
-| Assignment      | A Windows account, with the child and the followed device it belongs to                 |
-| Child's app     | The program in the child's session that shows the time left and warns before a lock     |
-| Decider         | The service that decides what the PC does, with full rights                             |
-| Dry run         | Running without locking anything, and only showing what would happen                    |
-| Followed device | The child's Family Link device whose rules the PC applies                               |
-| Grace period    | How long the last known rules keep applying when they cannot be read                    |
-| Lock            | Keeping a Windows account out of its session, by disconnecting it whenever it is in use |
-| Reader          | The service that reads Family Link through the browser, with few rights                 |
-| Used time       | How long an account was in use since the day of the limit began                         |
+| Term            | Meaning                                                                                             |
+| --------------- | --------------------------------------------------------------------------------------------------- |
+| Assignment      | A Windows account, with the child and the followed device it belongs to                             |
+| Child's app     | The program in the child's session that shows the time left and warns before a lock                 |
+| Decider         | The service that decides what the PC does, with full rights                                         |
+| Dry run         | Running by hand, or with the rules disabled: nothing is locked, and it only shows what would happen |
+| Extra time      | Time that a parent gives on the PC, in which nothing locks the account until it ends                |
+| Followed device | The child's Family Link device whose rules the PC applies                                           |
+| Grace period    | How long the last known rules keep applying when they cannot be read                                |
+| Lock            | Keeping a Windows account out of its session, by disconnecting it whenever it is in use             |
+| Reader          | The service that reads Family Link through the browser, with few rights                             |
+| Used time       | How long an account was in use since the day of the limit began                                     |
 
 <!-- <@ofzza/repo-skill:contribute> Managed by the repo skill: this tag marks where its Workflow section starts. -->
 
