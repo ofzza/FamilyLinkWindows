@@ -1,12 +1,13 @@
 using System.IO;
 using System.IO.Pipes;
+using System.Security.Principal;
 using System.Windows;
 using System.Windows.Threading;
 using FamilyLinkWindows.Messages;
 
 namespace FamilyLinkWindows.ChildApp;
 
-/// <summary>Shows what the decider sends, and warns before a lock. Ends with the connection, so that an update can replace it.</summary>
+/// <summary>Shows what the decider sends, warns before a lock, and reports whether somebody is at the PC. Ends with the connection, so that an update can replace it.</summary>
 /// <param name="pipe">The name of the connection.</param>
 /// <param name="isNew">Whether it runs in this account for the first time. Windows then asks about urgent notifications, while a parent may still be there.</param>
 internal sealed class App(string pipe, bool isNew) : Application
@@ -31,6 +32,8 @@ internal sealed class App(string pipe, bool isNew) : Application
     var content = (UIElement)window.Content;
     content.Measure(new(1000, 1000));
     Notifications.Create(Texts.First, "first", now.AddMinutes(1));
+    _ = Signs.LastInput();
+    _ = Sound.IsPlaying();
     return content.DesiredSize.Height > 0 ? 0 : 1;
   }
 
@@ -60,9 +63,12 @@ internal sealed class App(string pipe, bool isNew) : Application
   {
     try
     {
-      await using var client = new NamedPipeClientStream(".", pipe, PipeDirection.In, PipeOptions.Asynchronous);
+      await using var client = new NamedPipeClientStream(".", pipe,
+        // Not more than the decider allows, as nothing works otherwise.
+        PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize, PipeOptions.Asynchronous, TokenImpersonationLevel.None, HandleInheritability.None);
       using var tooLong = new CancellationTokenSource(LongestWait);
       await client.ConnectAsync(tooLong.Token);
+      _ = ReportAsync(client);
       using var reader = new StreamReader(client);
       while (await reader.ReadLineAsync() is { } line)
       {
@@ -83,6 +89,31 @@ internal sealed class App(string pipe, bool isNew) : Application
     {
       // After any other problem too, as it would go on showing an old state.
       Shutdown();
+    }
+  }
+
+  /// <summary>Without reports, the time counts, so a problem here never stops the app.</summary>
+  private async Task ReportAsync(NamedPipeClientStream client)
+  {
+    var signs = new Signs();
+    var presence = new Presence(Signs.Now);
+    var reportAt = Signs.Now;
+    try
+    {
+      while (true)
+      {
+        presence.Look(Signs.Now, Signs.LastInput(), await signs.IsPlayingAsync());
+        if (_state is { } state && Signs.Now >= reportAt)
+        {
+          reportAt = Signs.Now + Presence.ReportEvery;
+          await client.WriteAsync(new[] { presence.Report(Signs.Now, state.PauseAfterMinutes) });
+        }
+        await Task.Delay(1000);
+      }
+    }
+    catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException)
+    {
+      // The connection has ended, and so does the app.
     }
   }
 

@@ -11,6 +11,9 @@ internal interface IChildApp : IDisposable
 
   /// <summary>Never waits for the app, as a child could stop it on purpose.</summary>
   void Send(ChildState state);
+
+  /// <summary>Whether it reports that nobody is at the PC.</summary>
+  bool IsAway { get; }
 }
 
 /// <summary>Starts programs in a session, with the rights of whoever uses it. Everything can fail with a <see cref="Win32Exception"/>.</summary>
@@ -87,6 +90,9 @@ internal sealed class ChildApps(IWindowsSessions sessions, IChildPrograms progra
       Report($"The child's app cannot be started: {e.Message} (error {e.NativeErrorCode}).");
     }
   }
+
+  /// <summary>Whether nobody is at the PC in that session. Without the app, nobody knows, and somebody is.</summary>
+  public bool IsAway(int session) => _running.GetValueOrDefault(session)?.App is { HasEnded: false, IsAway: true };
 
   public void Dispose()
   {

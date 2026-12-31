@@ -5,4 +5,5 @@ Tests of [`FamilyLinkWindows.Messages`](../../src/FamilyLinkWindows.Messages/REA
 | File               |                                                            |
 | ------------------ | ---------------------------------------------------------- |
 | `WarningsTests.cs` | When which notification comes, second by second            |
+| `PresenceTests.cs` | When nobody is at the PC, second by second                 |
 | `TextsTests.cs`    | What the child reads, and that a message arrives unchanged |

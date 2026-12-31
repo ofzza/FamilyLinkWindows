@@ -2,49 +2,70 @@ using System.Runtime.InteropServices;
 
 namespace FamilyLinkWindows.ChildApp;
 
-/// <summary>The switch in the volume control of Windows, for the whole PC. Nothing switches the sound on again.</summary>
+/// <summary>The sound of the whole PC. It can be muted, and nothing switches it on again.</summary>
 internal static class Sound
 {
   private const int Output = 0;
   private const int Active = 1;
   private const int AllContexts = 23;
 
+  /// <summary>Quieter than anything that somebody could hear.</summary>
+  private const float Silence = 0.0001f;
+
   /// <returns>The exit code: 0 when every output is muted, or there is none.</returns>
   public static int MuteAll()
+  {
+    var code = 0;
+    return ForEachOutput(device => Marshal.ThrowExceptionForHR(Activate<IAudioEndpointVolume>(device).SetMute(true, IntPtr.Zero)), () => code = 1) ? code : 1;
+  }
+
+  /// <summary>Whether there is a sound at this moment, also when the PC is muted.</summary>
+  public static bool IsPlaying()
+  {
+    var isPlaying = false;
+    ForEachOutput(device =>
+    {
+      Marshal.ThrowExceptionForHR(Activate<IAudioMeterInformation>(device).GetPeakValue(out var peak));
+      isPlaying |= peak > Silence;
+    }, () => { });
+    return isPlaying;
+  }
+
+  /// <param name="work">What to do with each output that is connected.</param>
+  /// <param name="onFailure">Called for one that fails, such as headphones that were just switched off. The others still have their turn.</param>
+  /// <returns><see langword="false"/> when Windows does not even list them.</returns>
+  private static bool ForEachOutput(Action<IMMDevice> work, Action onFailure)
   {
     try
     {
       var devices = (IMMDeviceEnumerator)new MMDeviceEnumerator();
       Marshal.ThrowExceptionForHR(devices.EnumAudioEndpoints(Output, Active, out var found));
       Marshal.ThrowExceptionForHR(found.GetCount(out var count));
-      var code = 0;
       for (var i = 0; i < count; i++)
       {
-        code = TryMute(found, i) ? code : 1;
+        try
+        {
+          Marshal.ThrowExceptionForHR(found.Item(i, out var device));
+          work(device);
+        }
+        catch (COMException)
+        {
+          onFailure();
+        }
       }
-      return code;
-    }
-    catch (COMException)
-    {
-      return 1;
-    }
-  }
-
-  /// <summary>One output that fails, such as headphones that were just switched off, must not keep the others on.</summary>
-  private static bool TryMute(IMMDeviceCollection devices, int index)
-  {
-    try
-    {
-      Marshal.ThrowExceptionForHR(devices.Item(index, out var device));
-      var id = typeof(IAudioEndpointVolume).GUID;
-      Marshal.ThrowExceptionForHR(device.Activate(ref id, AllContexts, IntPtr.Zero, out var volume));
-      Marshal.ThrowExceptionForHR(((IAudioEndpointVolume)volume).SetMute(true, IntPtr.Zero));
       return true;
     }
     catch (COMException)
     {
       return false;
     }
+  }
+
+  private static T Activate<T>(IMMDevice device)
+  {
+    var id = typeof(T).GUID;
+    Marshal.ThrowExceptionForHR(device.Activate(ref id, AllContexts, IntPtr.Zero, out var result));
+    return (T)result;
   }
 
   [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
@@ -67,6 +88,13 @@ internal static class Sound
   private interface IMMDevice
   {
     [PreserveSig] int Activate(ref Guid id, int context, IntPtr parameters, [MarshalAs(UnmanagedType.IUnknown)] out object result);
+  }
+
+  // Only the first one is used.
+  [ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  private interface IAudioMeterInformation
+  {
+    [PreserveSig] int GetPeakValue(out float peak);
   }
 
   // Only the last one is used, but the order counts.

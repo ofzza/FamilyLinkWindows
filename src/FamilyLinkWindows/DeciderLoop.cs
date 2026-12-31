@@ -83,7 +83,7 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
   {
     sessions?.Hold(_locked, now);
     // Afterwards, as locking must not wait for it.
-    usedTime?.Count(_counted, elapsed);
+    usedTime?.Count(_counted, elapsed, session => apps?.IsAway(session) == true);
     apps?.Keep(_children, now);
   }
 
@@ -110,7 +110,11 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
       }
       if (sessions is not null && assignment.Lock)
       {
-        _children[assignment.Account.Id] = (assignment.Account.Name, decision.State with { Times = _settings.Timing.ToWarningTimes() });
+        _children[assignment.Account.Id] = (assignment.Account.Name, decision.State with
+        {
+          Times = _settings.Timing.ToWarningTimes(),
+          PauseAfterMinutes = _settings.Timing.PauseAfterMinutes,
+        });
         if (!decision.IsAllowed)
         {
           _locked[assignment.Account.Id] = assignment.Account.Name;

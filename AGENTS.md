@@ -111,7 +111,7 @@ There is no `.editorconfig` in this repository. Follow the surrounding code.
 - **`Decision.Key` must not contain a time that moves,** such as the used time, or the event log would get an entry every few seconds.
 - **The used time is only touched when the rules are known.** Without them, nobody knows at which hour the day begins, and it would start from zero at midnight.
 - **No test may mute the PC,** so none may start the child's app with `--mute`. Tests use a stand-in for `IChildPrograms`.
-- **The child's app belongs to nobody but the child.** It runs with the child's rights, and the child can end or replace what it shows. Nothing may depend on it or trust it.
+- **The child's app belongs to nobody but the child.** It runs with the child's rights, and the child can end or replace what it shows. Nothing may depend on it or trust it. The one exception is whether somebody is at the PC, which only pauses the count of the used time. The decider reads nothing but two characters from it, and without a report, the time counts.
 - **The build of `FamilyLinkWindows` puts the child's app into `child-app/`,** with a target in its project file and not with a `ProjectReference`, as the app needs Windows. Everything that works without Windows belongs into `FamilyLinkWindows.Messages`.
 - **`ChildAppNames.NotificationId` must not change,** as Windows keeps for it whether an account allows urgent notifications.
 - **No test may lock a session,** as that would disconnect whoever runs it. Tests use a stand-in for `IWindowsSessions`, and only list the real sessions.

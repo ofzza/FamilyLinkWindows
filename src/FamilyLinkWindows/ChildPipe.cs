@@ -8,7 +8,7 @@ using FamilyLinkWindows.Messages;
 
 namespace FamilyLinkWindows;
 
-/// <summary>The connection to one child's app, which can only read from it.</summary>
+/// <summary>The connection to one child's app. All that it can say is whether somebody is at the PC.</summary>
 [SupportedOSPlatform("windows")]
 internal sealed class ChildPipe : IDisposable
 {
@@ -18,15 +18,26 @@ internal sealed class ChildPipe : IDisposable
   /// <summary>Only the latest state counts, so an app that does not read never fills this up or keeps the decider waiting.</summary>
   private readonly Channel<ChildState> _latest = Channel.CreateBounded<ChildState>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest });
 
+  /// <summary>What the child can do with it, which does not include opening another one of the same name.</summary>
+  internal const PipeAccessRights ChildRights = PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize;
+
+  /// <summary>More than enough for what the app sends between two looks.</summary>
+  private const int ReceiveSize = 64;
+
+  /// <summary>An app that sends all the time has to wait, instead of keeping the decider busy.</summary>
+  private static readonly TimeSpan ReadEvery = TimeSpan.FromMilliseconds(500);
+
+  public AwayReport Report { get; } = new(TimeProvider.System);
+
   /// <summary>Nobody can guess it, and open one of the same name before.</summary>
   public string Name { get; } = $"FamilyLinkWindows-{Guid.NewGuid():N}";
 
-  /// <param name="account">Who can read from it, by the security identifier.</param>
+  /// <param name="account">Who can use it, by the security identifier.</param>
   public ChildPipe(string account)
   {
-    _stream = NamedPipeServerStreamAcl.Create(Name, PipeDirection.Out, 1, PipeTransmissionMode.Byte,
-      PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, 0, 4096, Protect(account));
-    _ = WriteAsync();
+    _stream = NamedPipeServerStreamAcl.Create(Name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
+      PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, ReceiveSize, 4096, Protect(account));
+    _ = ConnectAsync();
   }
 
   /// <summary>Whoever is not listed has no access.</summary>
@@ -36,7 +47,7 @@ internal sealed class ChildPipe : IDisposable
     using var me = WindowsIdentity.GetCurrent();
     security.AddAccessRule(new(new SecurityIdentifier(WellKnownSidType.NetworkSid, null), PipeAccessRights.FullControl, AccessControlType.Deny));
     security.AddAccessRule(new(me.User!, PipeAccessRights.FullControl, AccessControlType.Allow));
-    security.AddAccessRule(new(new SecurityIdentifier(account), PipeAccessRights.Read | PipeAccessRights.Synchronize, AccessControlType.Allow));
+    security.AddAccessRule(new(new SecurityIdentifier(account), ChildRights, AccessControlType.Allow));
     return security;
   }
 
@@ -48,11 +59,40 @@ internal sealed class ChildPipe : IDisposable
     _stream.Dispose();
   }
 
-  private async Task WriteAsync()
+  private async Task ConnectAsync()
   {
     try
     {
       await _stream.WaitForConnectionAsync(_ended.Token);
+      await Task.WhenAll(WriteAsync(), ReadAsync());
+    }
+    catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException)
+    {
+      // It was closed before anybody came.
+    }
+  }
+
+  private async Task ReadAsync()
+  {
+    try
+    {
+      var received = new byte[ReceiveSize];
+      while (await _stream.ReadAsync(received, _ended.Token) is > 0 and var count)
+      {
+        Report.Receive(received.AsSpan(0, count));
+        await Task.Delay(ReadEvery, _ended.Token);
+      }
+    }
+    catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException)
+    {
+      // Without reports, the time counts.
+    }
+  }
+
+  private async Task WriteAsync()
+  {
+    try
+    {
       await foreach (var state in _latest.Reader.ReadAllAsync(_ended.Token))
       {
         await _stream.WriteAsync(Encoding.UTF8.GetBytes(state.ToLine() + "\n"), _ended.Token);

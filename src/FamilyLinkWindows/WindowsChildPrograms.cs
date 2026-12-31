@@ -20,6 +20,8 @@ internal sealed class WindowsChildPrograms : IChildPrograms
   {
     public bool HasEnded => process.HasExited;
 
+    public bool IsAway => pipe.Report.IsAway;
+
     public void Send(ChildState state) => pipe.Send(state);
 
     public void Dispose()

@@ -208,7 +208,7 @@ public sealed class ChildAppsTests
     pipe.Send(Free);
     pipe.Send(Free with { LocksAt = At(21) });
 
-    await using var client = new NamedPipeClientStream(".", pipe.Name, PipeDirection.In, PipeOptions.Asynchronous);
+    await using var client = new NamedPipeClientStream(".", pipe.Name, PipeDirection.InOut, PipeOptions.Asynchronous);
     await client.ConnectAsync(5000, TestContext.Current.CancellationToken);
     using var reader = new StreamReader(client);
     var first = ChildState.Parse((await reader.ReadLineAsync(TestContext.Current.CancellationToken))!);
@@ -220,10 +220,87 @@ public sealed class ChildAppsTests
     Assert.Null(await reader.ReadLineAsync(TestContext.Current.CancellationToken));
   }
 
-  /// <summary>Everybody else on the PC is kept out, and the child cannot write.</summary>
+  /// <summary>With exactly the rights that a child has, and as the app connects.</summary>
   [Fact]
   [SupportedOSPlatform("windows")]
-  public void ThePipe_IsOnlyForTheDeciderAndTheChild_WhoCanOnlyRead()
+  public async Task WhatTheAppReports_Arrives_AndEverythingElseIsIgnored()
+  {
+    Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
+    using var pipe = new ChildPipe(Kid);
+    await using var client = new NamedPipeClientStream(".", pipe.Name, ChildPipe.ChildRights, PipeOptions.Asynchronous, TokenImpersonationLevel.None, HandleInheritability.None);
+    await client.ConnectAsync(5000, TestContext.Current.CancellationToken);
+    async Task WaitFor(bool isAway)
+    {
+      for (var i = 0; i < 100 && pipe.Report.IsAway != isAway; i++)
+      {
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+      }
+      Assert.Equal(isAway, pipe.Report.IsAway);
+    }
+
+    Assert.False(pipe.Report.IsAway);
+    await client.WriteAsync(new[] { Presence.Away }, TestContext.Current.CancellationToken);
+    await WaitFor(true);
+    // More than fits at once, without any meaning before the last character.
+    await client.WriteAsync(new byte[1000].Append(Presence.Here).ToArray(), TestContext.Current.CancellationToken);
+    for (var i = 0; i < 300 && pipe.Report.IsAway; i++)
+    {
+      await Task.Delay(50, TestContext.Current.CancellationToken);
+    }
+    Assert.False(pipe.Report.IsAway);
+    // It still works in the other direction.
+    pipe.Send(Free);
+    using var reader = new StreamReader(client);
+    Assert.Equal(Free, ChildState.Parse((await reader.ReadLineAsync(TestContext.Current.CancellationToken))!));
+  }
+
+  /// <summary>A child can end the app, or send anything.</summary>
+  [Fact]
+  public void AReport_IsOnlyBelievedForAShortTime()
+  {
+    using var stop = new CancellationTokenSource();
+    var time = new FakeTime(At(18), At(19), stop);
+    var report = new AwayReport(time);
+    void Wait(int seconds) => time.CreateTimer(_ => { }, null, TimeSpan.FromSeconds(seconds), Timeout.InfiniteTimeSpan);
+
+    Assert.False(report.IsAway);
+    report.Receive("?a?"u8);
+    Assert.True(report.IsAway);
+    Wait(15);
+    Assert.True(report.IsAway);
+    report.Receive("nothing with a meaning: 1234"u8[24..]);
+    Wait(1);
+    Assert.False(report.IsAway);
+    report.Receive("ha"u8);
+    Assert.True(report.IsAway);
+    report.Receive("ah"u8);
+    Assert.False(report.IsAway);
+  }
+
+  [Fact]
+  public void WithoutTheApp_SomebodyIsThere()
+  {
+    _sessions.InUse[1] = Kid;
+    Assert.False(_apps.IsAway(1));
+    Keep(At(18));
+    Assert.False(_apps.IsAway(1));
+    _programs.Apps[0].IsAway = true;
+    Assert.True(_apps.IsAway(1));
+    Assert.False(_apps.IsAway(2));
+
+    _programs.Apps[0].HasEnded = true;
+    Assert.False(_apps.IsAway(1));
+    // The next one starts from the beginning.
+    Keep(At(18, 1));
+    Keep(At(18, 2));
+    Assert.Equal(2, _programs.Apps.Count);
+    Assert.False(_apps.IsAway(1));
+  }
+
+  /// <summary>Everybody else on the PC is kept out, and the child cannot open another one of the same name.</summary>
+  [Fact]
+  [SupportedOSPlatform("windows")]
+  public void ThePipe_IsOnlyForTheDeciderAndTheChild()
   {
     Assert.SkipUnless(OperatingSystem.IsWindows(), "Needs Windows.");
     using var me = WindowsIdentity.GetCurrent();
@@ -232,7 +309,8 @@ public sealed class ChildAppsTests
       .Where(r => r.AccessControlType == AccessControlType.Allow).ToDictionary(r => r.IdentityReference.Value, r => r.PipeAccessRights);
 
     Assert.Equal(new[] { Kid, me.User!.Value }.Order(StringComparer.Ordinal), rules.Keys.Order(StringComparer.Ordinal));
-    Assert.Equal(PipeAccessRights.Read | PipeAccessRights.Synchronize, rules[Kid]);
+    Assert.Equal(ChildPipe.ChildRights, rules[Kid]);
+    Assert.False(ChildPipe.ChildRights.HasFlag(PipeAccessRights.CreateNewInstance));
   }
 
   /// <summary>Creates the window, the icon and a notification of the real app, and shows none of them.</summary>
@@ -258,6 +336,7 @@ internal sealed class FakePrograms : IChildPrograms
     public List<ChildState> Sent { get; } = [];
     public bool HasEnded { get; set; }
     public bool IsDisposed { get; private set; }
+    public bool IsAway { get; set; }
     public void Send(ChildState state) => Sent.Add(state);
     public void Dispose() => IsDisposed = true;
   }

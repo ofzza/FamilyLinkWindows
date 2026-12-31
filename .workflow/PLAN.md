@@ -18,7 +18,7 @@ Each part tests an assumption or gives something usable, and the riskiest assump
 | 4   | [Service in dry run](#part-4-service-in-dry-run): configurable account, child and device, read rules, saved for offline use, log of what it would do            | First real version, safe to leave running                                    | Done    |
 | 5   | [Locking](#part-5-locking) for the parent's locks, downtime and school time, with warnings, the grace period and the child's app                                | First usable version                                                         | Done    |
 | 6   | Parent's app: state, settings, Google sign-in, extending the grace period                                                                                       | Settings without editing files                                               | Outline |
-| 7   | [Time on the PC and the daily limit](#part-7-time-on-the-pc-and-the-daily-limit)                                                                                | The daily limit works                                                        | Current |
+| 7   | [Time on the PC and the daily limit](#part-7-time-on-the-pc-and-the-daily-limit)                                                                                | The daily limit works                                                        | Done    |
 | 8   | Ask a parent, with a PIN                                                                                                                                        | A parent can grant time and extend the grace period from the child's session | Outline |
 
 Until part 6, settings are in a file, and the Google sign-in is started from the command line. Until part 8, only an administrator can extend the grace period, so locking stays off by default until then.
@@ -554,14 +554,14 @@ Rejected: the child's app first, as the riskier piece would come last. Until ste
 
 ## Part 7: Time on the PC and the daily limit
 
-**Status:** chosen on 2026-12-28, before part 6. Bonus time already works since part 5.
+**Status:** done on 2026-12-31. Chosen on 2026-12-28, before part 6. Bonus time already works since part 5. Two of its open points are still open, and are raised again when planning the next part.
 
 Split into two steps, each planned when the one before it is done:
 
-| Step | What                                                                                                     | State   |
-| ---- | -------------------------------------------------------------------------------------------------------- | ------- |
-| 7.1  | [The daily limit](#step-71-the-daily-limit): read it correctly, count the time, warn and lock            | Done    |
-| 7.2  | [Pausing the count](#step-72-pausing-the-count) while nobody is at the PC, which the child's app reports | Current |
+| Step | What                                                                                                     | State |
+| ---- | -------------------------------------------------------------------------------------------------------- | ----- |
+| 7.1  | [The daily limit](#step-71-the-daily-limit): read it correctly, count the time, warn and lock            | Done  |
+| 7.2  | [Pausing the count](#step-72-pausing-the-count) while nobody is at the PC, which the child's app reports | Done  |
 
 Until step 7.2, all time counts while the session is unlocked and in use.
 
@@ -641,7 +641,7 @@ Until step 7.2, all time counts while the session is unlocked and in use.
 
 ### Step 7.2: pausing the count
 
-**Status:** approved on 2026-12-30.
+**Status:** done on 2026-12-31. Approved on 2026-12-30.
 
 **Goal:** time in which nobody is at the PC does not use up the daily limit. Serves the pause in must-have 7 of the specification.
 
@@ -664,7 +664,7 @@ Until step 7.2, all time counts while the session is unlocked and in use.
 - The sound of another account, which plays on in the background, counts as a sign.
 - Accounts with locking off do not have the app, so all of their time counts.
 
-**Not proven yet:** the spike read the signs in a program that the user started. Here, the decider starts it. Notifications and muting work that way, so this probably does too, and the test in the virtual machine shows it.
+**Not proven yet:** the spike read the signs in a program that the user started. Here, the decider starts it. Notifications and muting work that way, so this probably does too, and the test in the virtual machine shows it. Settled on 2026-12-31: it does, see below.
 
 **Tests and documentation**
 
@@ -674,6 +674,16 @@ Until step 7.2, all time counts while the session is unlocked and in use.
 - Updated: the READMEs, and `AGENTS.md`, which says that nothing may depend on the child's app or trust it. The count is the one exception, which can only give time.
 
 **Works when**, in the virtual machine, the time left stops going down after the PC is left alone, and goes on with input or a video.
+
+**Tried in the virtual machine** on 2026-12-31, with a pause after 1 minute:
+
+- With nobody there, and with a paused video, the count paused about 65 seconds after the last input: the minute, and up to 5 seconds until the next report.
+- It went on with a video with sound, with the same video minimised while Windows was muted, and with an alarm sound without any media player.
+- It went on for 4.5 minutes without input while a script ended the child's app 9 times. That replaced the Task Manager, where a click is input.
+- It also went on with a video that was muted in its player, in a window, while there was no sound at all.
+- So all three signs are read correctly in an app that the decider starts. Muting Windows does not hide a sound from the program.
+- The automatic tests on Windows only read input and sound in the real app, and not media, as the PCs of GitHub may not have that part of Windows. An error there counts as a missing sign, so a test would not notice it.
+- In a first run, the count started again twice, with a script that did not show signs. Input by accident is likely, but not proven. It did not happen again.
 
 ## Known open issues
 

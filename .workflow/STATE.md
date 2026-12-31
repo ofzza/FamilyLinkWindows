@@ -2,15 +2,15 @@
 
 ## Next session: start here
 
-Implementation stage. We plan, implement and test one part at a time. Parts 1 and 2, the spikes on the hidden browser and on locking, are done. So is part 3, the reusable service, in its own repository, `../DotNetSelfManagedService`. The library is finished, except for publishing it, which waits until this application is almost done. Step 4.1 (reading and dry run by hand) is done. Step 4.2 (saved rules and the grace period) is done. Step 4.3 (the reader as a service) is done. Its installation test passes on GitHub. Step 4.4 (the decider) is done. Its installation test passes on GitHub. Step 4.5 (the other accounts for the browser) is deferred, see the known open issues in the plan. Step 5.1 (locking) is done. Its installation test passes on GitHub. Step 5.2 (the child's app) is done, and so is part 5. Its installation test passes on GitHub. Next is part 7 (time on the PC and the daily limit), before part 6. Its questions are answered, its spike is done, and the plan for step 7.1 is written. It is done, and its installation test passes on GitHub. The plan for step 7.2 (pausing the count when nobody is there) is approved. Next step: build it.
+Implementation stage. We plan, implement and test one part at a time. Parts 1 and 2, the spikes on the hidden browser and on locking, are done. So is part 3, the reusable service, in its own repository, `../DotNetSelfManagedService`. The library is finished, except for publishing it, which waits until this application is almost done. Step 4.1 (reading and dry run by hand) is done. Step 4.2 (saved rules and the grace period) is done. Step 4.3 (the reader as a service) is done. Its installation test passes on GitHub. Step 4.4 (the decider) is done. Its installation test passes on GitHub. Step 4.5 (the other accounts for the browser) is deferred, see the known open issues in the plan. Step 5.1 (locking) is done. Its installation test passes on GitHub. Step 5.2 (the child's app) is done, and so is part 5. Its installation test passes on GitHub. Next is part 7 (time on the PC and the daily limit), before part 6. Its questions are answered, its spike is done, and the plan for step 7.1 is written. It is done, and its installation test passes on GitHub. Step 7.2 (pausing the count when nobody is there) is done, and so is part 7. Next step: planning part 6 (the parent's app), or part 8 first, if the parent prefers that.
 
 ## Open questions
 
-The open points of part 7 in the plan that are not ticked. None of them blocks step 7.1.
+The open points of part 7 in the plan that are not ticked. None of them blocks the next part, and they are raised when planning it.
 
 ## Waiting on me
 
-Nothing.
+Choosing the next part: 6 (the parent's app) or 8 (ask a parent, with a PIN).
 
 ## Running
 
@@ -56,3 +56,4 @@ Nothing. The sign-in test on the parent's PC has ended, and the parent says that
 - 2026-12-28: plan for step 7.1 approved: "Approve and commit", with the used time in a file and not in the registry.
 - 2026-12-30: step 7.1 done, and tried in the virtual machine with a real account: "Approve and commit".
 - 2026-12-30: plan for step 7.2 approved: "Approve and commit", with game controllers as an idea for later.
+- 2026-12-31: step 7.2 done, and tried in the virtual machine with a real account, which completes part 7: "Approve and commit".

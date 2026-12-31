@@ -46,7 +46,8 @@ public sealed class SettingsTests : IDisposable
             1
           ],
           "askForParentAfterMinutes": 30,
-          "askForParentEveryMinutes": 60
+          "askForParentEveryMinutes": 60,
+          "pauseAfterMinutes": 5
         },
         "assignments": [
           {
@@ -115,6 +116,8 @@ public sealed class SettingsTests : IDisposable
   [InlineData("""{ "timing": { "warnMinutesBefore": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] } }""")]
   [InlineData("""{ "timing": { "askForParentAfterMinutes": -1 } }""")]
   [InlineData("""{ "timing": { "askForParentEveryMinutes": 0 } }""")]
+  [InlineData("""{ "timing": { "pauseAfterMinutes": 0 } }""")]
+  [InlineData("""{ "timing": { "pauseAfterMinutes": 1441 } }""")]
   [InlineData("""{ "assignments": [{ "child": { "id": "1", "name": "Ana" } }] }""")]
   public void AFileThatMakesNoSense_IsRefused(string text)
   {

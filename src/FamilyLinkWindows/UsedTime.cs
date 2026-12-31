@@ -133,13 +133,14 @@ internal sealed class UsedTime
   /// <summary>Has to be called every few seconds.</summary>
   /// <param name="accounts">The accounts whose time counts at the moment, by their security identifiers.</param>
   /// <param name="elapsed">The time since the last call, by a clock that nobody can set.</param>
-  public void Count(IReadOnlySet<string> accounts, TimeSpan elapsed)
+  /// <param name="isAway">Whether nobody is at the PC in a session, which pauses the count.</param>
+  public void Count(IReadOnlySet<string> accounts, TimeSpan elapsed, Func<int, bool> isAway)
   {
     HashSet<string> inUse = new(StringComparer.OrdinalIgnoreCase);
     try
     {
       // An account can be signed in more than once, and still only counts once.
-      inUse.UnionWith(_sessions.List().Where(s => s.IsInUse).Select(s => _sessions.FindAccount(s.Id)).OfType<string>());
+      inUse.UnionWith(_sessions.List().Where(s => s.IsInUse && !isAway(s.Id)).Select(s => _sessions.FindAccount(s.Id)).OfType<string>());
     }
     catch (Win32Exception e)
     {

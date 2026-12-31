@@ -107,6 +107,9 @@ internal sealed record TimingSettings
   /// <inheritdoc cref="AskForParentAfterMinutes"/>
   public int AskForParentEveryMinutes { get; init; } = WarningTimes.Default.ReminderEvery;
 
+  /// <summary>After how many minutes without a sign of somebody the time stops counting, or <see langword="null"/> for never.</summary>
+  public int? PauseAfterMinutes { get; init; } = 5;
+
   public WarningTimes ToWarningTimes() => new(WarnMinutesBefore, AskForParentAfterMinutes, AskForParentEveryMinutes);
 }
 
@@ -242,6 +245,10 @@ internal sealed record Settings
     if (Timing.AskForParentAfterMinutes is < 0 or > TimingSettings.LongestMinutes || Timing.AskForParentEveryMinutes is < 1 or > TimingSettings.LongestMinutes)
     {
       throw new SettingsException($"askForParentAfterMinutes of timing has to be 0 to {TimingSettings.LongestMinutes}, and askForParentEveryMinutes 1 to {TimingSettings.LongestMinutes}.");
+    }
+    if (Timing.PauseAfterMinutes is < 1 or > TimingSettings.LongestMinutes)
+    {
+      throw new SettingsException($"pauseAfterMinutes of timing has to be 1 to {TimingSettings.LongestMinutes}, or null for never.");
     }
     if (Assignments.GroupBy(a => a.Account.Id, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
     {

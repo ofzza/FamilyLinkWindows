@@ -155,6 +155,47 @@ public sealed class DailyLimitTests : IDisposable
     Assert.InRange(new DeciderFile(_data.DeciderFile).Find(Kid, Friday).Used.TotalSeconds, 98, 101);
   }
 
+  /// <summary>The settings reach the app, and its report stops the count until somebody is back.</summary>
+  [Fact]
+  public void WhileNobodyIsThere_TheTimeDoesNotCount()
+  {
+    Run(At(18), At(18, 5), Limit(10), 1);
+    Assert.Equal(5, _programs.Apps[0].Sent[0].PauseAfterMinutes);
+
+    _programs.Apps[0].IsAway = true;
+    Assert.Null(Run(At(18, 5), At(18, 40), Limit(10), 1));
+    Assert.Equal(5, Used());
+    _programs.Apps[0].IsAway = false;
+
+    Assert.Equal(At(18, 45), Run(At(18, 40), At(18, 50), Limit(10), 1)!.Value, TimeSpan.FromSeconds(10));
+  }
+
+  /// <summary>Ending the app gains nothing.</summary>
+  [Fact]
+  public void WhenTheAppEnds_TheTimeCountsAgain()
+  {
+    Run(At(18), At(18, 1), Limit(null), 1);
+    _programs.Apps[0].IsAway = true;
+    _programs.Apps[0].HasEnded = true;
+
+    Run(At(18, 1), At(18, 5), Limit(null), 1);
+
+    Assert.Equal(5, Used());
+  }
+
+  [Fact]
+  public void WithTwoSessions_ItOnlyPausesWhenNobodyIsAtEither()
+  {
+    Run(At(18), At(18, 1), Limit(null), 1, 2);
+    _programs.Apps[0].IsAway = true;
+    Run(At(18, 1), At(18, 5), Limit(null), 1, 2);
+    Assert.Equal(5, Used());
+
+    _programs.Apps[1].IsAway = true;
+    Run(At(18, 5), At(18, 10), Limit(null), 1, 2);
+    Assert.Equal(5, Used());
+  }
+
   /// <summary>Nobody knows what happened meanwhile. Setting the clock changes nothing, as another one is used.</summary>
   [Fact]
   public void AfterStandby_TheGapDoesNotCount()
@@ -285,8 +326,8 @@ public sealed class DailyLimitTests : IDisposable
     Run(At(18), At(18, 5), Limit(null), 1);
     _sessions.ListFails = new(5);
 
-    _used.Count(new HashSet<string> { Kid }, TimeSpan.FromSeconds(1));
-    _used.Count(new HashSet<string> { Kid }, TimeSpan.FromSeconds(1));
+    _used.Count(new HashSet<string> { Kid }, TimeSpan.FromSeconds(1), _ => false);
+    _used.Count(new HashSet<string> { Kid }, TimeSpan.FromSeconds(1), _ => false);
 
     Assert.Equal(5, Used());
     Assert.Single(_log.Lines, l => l.Text.StartsWith("The time on this PC cannot be counted: ", StringComparison.Ordinal));
