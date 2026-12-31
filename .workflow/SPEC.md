@@ -1,6 +1,6 @@
 # Specification
 
-**Status:** approved on 2026-12-25. Must-have 3 revised and approved on 2026-12-26. Must-have 17 revised and approved on 2026-12-27. Must-have 17 revised again and approved on 2026-12-27. Must-have 21 revised and approved on 2026-12-27. Must-haves 9 and 22 revised and approved on 2026-12-28. Must-have 3 revised again and approved on 2026-12-28.
+**Status:** approved on 2026-12-25. Must-have 3 revised and approved on 2026-12-26. Must-have 17 revised and approved on 2026-12-27. Must-have 17 revised again and approved on 2026-12-27. Must-have 21 revised and approved on 2026-12-27. Must-haves 9 and 22 revised and approved on 2026-12-28. Must-have 3 revised again and approved on 2026-12-28. Must-haves 19, 20 and 22 revised, and 23 added, and approved on 2026-12-31.
 
 ## Idea
 
@@ -26,12 +26,13 @@ A Windows application that applies a child's Google Family Link screen-time rule
 16. **Installs itself completely.** `--install` asks for administrator approval, copies everything to `Program Files`, so that the child cannot replace the files, and sets up the service, the child's app and the parent's app. Failures are always shown.
 17. **Uninstalls cleanly.** `--uninstall` always deletes the Google sign-in and the Windows user that this application created. It asks whether to delete the settings too, unless `--purge` already says so. When it cannot ask, it keeps them, and says where they are and that `--uninstall --purge` deletes them.
 18. **Child's app.** Sits in the tray of the child's session, shows warnings and notices whether the PC is in use. The service starts it at sign-in, and again if it is ended.
-19. **Parent's app.** Starts with the parent's Windows account and sits in the tray. It shows the state without administrator rights, and Windows asks for approval when something is changed. This works from an administrator account, and from a standard one with an administrator's password.
-20. **Ask a parent.** From the child's app, a parent can grant more time today, or pause a restriction until a set time, by entering a PIN. The service checks the PIN, and blocks guessing after a few wrong tries. Settings, the Google sign-in, changing the PIN, stopping and uninstalling always need the Windows administrator prompt instead.
+19. **Parent's app.** Starts with the parent's Windows account and sits in the tray. It shows the state without administrator rights, and Windows asks for approval when something is changed. This works from an administrator account, and from a standard one with an administrator's password. Giving more time, and disabling and enabling the rules, are part of it: see must-haves 20, 22 and 23.
+20. **More time from a parent.** A parent can give a child's Windows account more time, with an end, in `--setup` or in the parent's app. This works before and after the PC has locked, for every restriction, and without a connection. Like every other change, it needs the approval of a Windows administrator.
 21. **Old rules end in a lock.** When the rules can no longer be read, a grace period starts with the first failed read. The last known rules keep applying, and the child's app keeps asking the child to get a parent. When it ends, the PC locks until the rules can be read again or a parent extends it. Restarting the PC neither resets nor pauses it. The program only gets a moment after each start, 2 minutes by default, to read the rules before a grace period that has ended locks the PC. There are two settings, both 24 hours by default, and each can be longer or unlimited:
     - **offline:** Family Link cannot be reached;
     - **needs a parent:** the sign-in has expired, or Family Link answers but the rules cannot be read.
-22. **Extending the grace period.** A parent can extend it by as much time as they choose, in minutes or hours, as often as needed, with the PIN in the child's app or from the parent's app.
+22. **Extending the grace period.** A parent can extend it by as much time as they choose, in minutes or hours, as often as needed, in `--setup` or in the parent's app.
+23. **Disabling and enabling the rules.** A parent can disable the screen time rules for one Windows account, and enable them again, with one choice in `--setup` or in the parent's app. While they are disabled, nothing locks that account, not even a parent's lock in Family Link. The account stays set up, and nothing has to be entered again. It is called disabling and enabling, as locking and unlocking is what Family Link does.
 
 ## Size
 
@@ -44,6 +45,7 @@ Built for one family's own PCs first, with simple setup from the command line an
 - **App limits on the PC**, starting with YouTube in the browser and as an installed web app. A prerequisite for shared app time.
 - **A report of app use on the PC**, kept by this application.
 - **Game controllers as a sign that somebody is there,** so that a game without sound does not pause the count of the time. Starting with Xbox controllers, which are easy to read, but also report the smallest movements while they lie on the desk.
+- **An "Ask a parent" button in the child's app**, which opens the parent's app. Windows then asks for an administrator's password on its own protected screen. Only if switching to the parent's account turns out to be annoying, as that password opens far more than more time.
 - **Choosing another account for the browser**, such as an existing one or the parent's own. See the known open issues in `PLAN.md`.
 - **Changing the rules on the PC.** The parent's app could edit the rules read from Google. This needs its own discussion first, as the two versions then have to be reconciled.
 
@@ -62,7 +64,7 @@ Built for one family's own PCs first, with simple setup from the command line an
 - **Browser in a background service.** Reading with an invisible browser works in a normal user session. It has not been tried from a Windows service under a separate account. Taken by part 1 of the plan, and resolved there: it works.
 - **Schedules look active when they are off.** Google lists a device's bedtime and school time as on even after they are switched off. Only a change for today, or else the weekly switch, decides.
 - **The child's app can be ended.** It runs as the child, who can end it. The service has to notice that, and must be able to lock the session without it. Taken by part 2 of the plan.
-- **The PIN can be seen.** It is typed in the child's session, where a determined child could record it or fake the dialog. So it only grants extra time, never access to settings, and should not be a PIN used elsewhere.
+- **The PIN can be seen.** It is typed in the child's session, where a determined child could record it or fake the dialog. So it only grants extra time, never access to settings, and should not be a PIN used elsewhere. Resolved on 2026-12-31: there is no PIN.
 - **Starting an app in the child's session needs high privileges**, and so may locking it. A browser should not run with those, so the two have to be kept apart. Taken by part 2 of the plan.
 - **Late usage data.** Settings arrive within seconds, but app usage was seen 20 to 41 minutes late, and the device's own total stood still for over 40 minutes. This limits how exact shared app time can be.
 - **The followed device can disappear.** If the PC follows an unused device, Google may drop it, or a parent may remove it.
@@ -76,9 +78,9 @@ Built for one family's own PCs first, with simple setup from the command line an
 - **Time on the PC:** unlocked and in use.
 - **Audience:** my family first.
 - **Warnings:** the child is warned 15, 5 and 1 minutes before access ends.
-- **Parent override:** possible at any time, not only when Family Link cannot be reached, and always with an end time. A newer lock from Family Link cancels it.
-- **PIN or administrator prompt:** one or the other, depending on the action. Rejected: both in a row, as the service already has the rights to grant time.
-- **Once locked:** more time comes from Family Link, or from the parent's app in the parent's own Windows account, as the child's app cannot show anything on the Windows lock screen.
+- **Parent override:** possible at any time, not only when Family Link cannot be reached, and always with an end time. A newer lock from Family Link cancels it. The one exception is disabling the rules, which lasts until a parent enables them again (2026-12-31).
+- **No PIN:** a parent always uses the administrator prompt of Windows (2026-12-31). Rejected: a PIN in the child's app, as it only helps before the PC locks, the phone already does the same while the PC is online, and it would have to be stored, protected against guessing, and sent from the child's session to a service with full rights.
+- **Once locked:** more time comes from Family Link, or from `--setup` or the parent's app in the parent's own Windows account, as the child's app cannot show anything on the Windows lock screen.
 - **Starting the child's app:** by the service. Rejected: a normal startup entry, which the child can probably switch off.
 - **Service library:** running as a service or from the command line, and managing the service, go into a separate, reusable repository, `DotNetSelfManagedService`. Rejected: a project in this repository.
 - **Several children:** each child's Windows account follows its own child and device. Accounts that are not set up are never restricted.

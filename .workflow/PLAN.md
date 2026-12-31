@@ -17,11 +17,11 @@ Each part tests an assumption or gives something usable, and the riskiest assump
 | 3   | [`DotNetSelfManagedService`](#part-3-dotnetselfmanagedservice): service or command line, install, uninstall, start, stop, restart, status                       | A reusable base for the service                                              | Done    |
 | 4   | [Service in dry run](#part-4-service-in-dry-run): configurable account, child and device, read rules, saved for offline use, log of what it would do            | First real version, safe to leave running                                    | Done    |
 | 5   | [Locking](#part-5-locking) for the parent's locks, downtime and school time, with warnings, the grace period and the child's app                                | First usable version                                                         | Done    |
-| 6   | Parent's app: state, settings, Google sign-in, extending the grace period                                                                                       | Settings without editing files                                               | Outline |
+| 6   | [Parent's app](#part-6-parents-app): more time in `--setup` first, then state, settings, Google sign-in and more time in a window                               | Settings without editing files                                               | Current |
 | 7   | [Time on the PC and the daily limit](#part-7-time-on-the-pc-and-the-daily-limit)                                                                                | The daily limit works                                                        | Done    |
-| 8   | Ask a parent, with a PIN                                                                                                                                        | A parent can grant time and extend the grace period from the child's session | Outline |
+| 8   | [Ask a parent](#part-8-ask-a-parent), with a PIN                                                                                                                | A parent can grant time and extend the grace period from the child's session | Dropped |
 
-Until part 6, settings are in a file, and the Google sign-in is started from the command line. Until part 8, only an administrator can extend the grace period, so locking stays off by default until then.
+Until part 6, settings are in a file, and the Google sign-in is started from the command line. Locking is off until a parent switches it on for an account.
 
 ## Part 1: Spike: hidden browser in a service
 
@@ -552,9 +552,31 @@ Rejected: the child's app first, as the riskier piece would come last. Until ste
   - Only tried with the sound of a remote connection, as the virtual machine has no other. On the parent's PC, the state of the real outputs was read correctly, without changing it.
   - A WPF program also builds on Linux, so the checks on Ubuntu can stay.
 
+## Part 6: Parent's app
+
+**Status:** chosen on 2026-12-31, after part 8 was dropped. Its questions are being discussed, and nothing is planned yet.
+
+**Goal:** a parent sees the state of the PC, changes the settings and gives more time without editing files. Serves must-haves 12, 19, 20, 22 and 23 of the specification.
+
+Split into steps, each planned when the one before it is done:
+
+| Step | What                                                                        | State   |
+| ---- | --------------------------------------------------------------------------- | ------- |
+| 6.1  | More time, and disabling and enabling the rules, in `--setup`               | Current |
+| 6.2  | The parent's app, which offers the same in a window. Probably split further | Outline |
+
+`--setup` comes first, as it is small and can be tried on its own, and the parent's app then only needs a window for what already works.
+
+**Open points of part 6**
+
+- [ ] What more time means (for step 6.1): nothing locks until a set time, or it works like bonus time in Family Link, or it depends on the restriction.
+- [ ] Disabling and enabling the rules (for step 6.1): `--setup` has that since step 5.1, as "Switch locking off", and it keeps the account, the child, the device and the used time. But the child's app does not run meanwhile. So the child sees nothing, and all time counts, also when nobody is there. Enabling them again on the same day can then lock at once. Should the child's app go on running meanwhile?
+- [x] What that switch is called: enable and disable, and not lock and unlock, as those are what Family Link does, and it would not be clear which one counts (2026-12-31).
+- [ ] A newer lock in Family Link has to end the time that was given (for step 6.1). Google sends when a lock was made, but `ParentAction.Lock` does not keep it. The form of the saved rules changes with that.
+
 ## Part 7: Time on the PC and the daily limit
 
-**Status:** done on 2026-12-31. Chosen on 2026-12-28, before part 6. Bonus time already works since part 5. Two of its open points are still open, and are raised again when planning the next part.
+**Status:** done on 2026-12-31. Chosen on 2026-12-28, before part 6. Bonus time already works since part 5. Two of its open points are known open issues now.
 
 Split into two steps, each planned when the one before it is done:
 
@@ -580,8 +602,8 @@ Until step 7.2, all time counts while the session is unlocked and in use.
 
 - [x] Does bonus time run by the clock from the moment it is given, as `FamilyLink.Core` assumes, or only after the normal time is gone, as the parent expected? It starts at once: on the device, a countdown of the bonus time replaced the 10 minutes that were left, and they were back when it had ended (spike, 2026-12-28). Whether it stops while the screen is off was not tried. Google only names when it was given and how long it is.
 - [x] Two Windows accounts that follow the same device: one shared limit, or one for each account? Each account gets its own, like each device in Family Link (2026-12-28). A parent can then use one device that nobody plays with, only to set the rules for several siblings. Rejected: a shared limit.
-- [ ] With one device for several siblings, a lock, an unlock and bonus time also reach all of them. And the pitfall that Google may drop an unused device matters more. Is there a sign of that before the rules can no longer be read?
-- [ ] `--setup` by hand, in a terminal with administrator rights, may read before the sign-in window is closed, as Edge starts itself again with normal rights then. Seen in the spike on 2026-12-28, where the hidden browser ended with code 21 (the profile is in use). Not checked in the program itself. The installed program opens the window as another user.
+- [x] With one device for several siblings, a lock, an unlock and bonus time also reach all of them. And the pitfall that Google may drop an unused device matters more. Is there a sign of that before the rules can no longer be read? Moved to the known open issues on 2026-12-31.
+- [x] `--setup` by hand, in a terminal with administrator rights, may read before the sign-in window is closed, as Edge starts itself again with normal rights then. Seen in the spike on 2026-12-28, where the hidden browser ended with code 21 (the profile is in use). Not checked in the program itself. The installed program opens the window as another user. Moved to the known open issues on 2026-12-31.
 - [x] Does Google name a daily limit for today when the weekly ones are off? Yes, and the reader misses it. See the spike below, and step 7.1.
 - [x] Spike: how Google sends daily limits. Results on 2026-12-28, with a real account whose weekly limits were off on every day:
   - **A limit for today only** is a change of type 8 in `timeLimit[1][2]`, with `[on, minutes, key]` in `[11]`. Each further change adds another one, and the newest counts. Switching it off adds one with off, and the old minutes.
@@ -685,9 +707,24 @@ Until step 7.2, all time counts while the session is unlocked and in use.
 - The automatic tests on Windows only read input and sound in the real app, and not media, as the PCs of GitHub may not have that part of Windows. An error there counts as a missing sign, so a test would not notice it.
 - In a first run, the count started again twice, with a script that did not show signs. Input by accident is likely, but not proven. It did not happen again.
 
+## Part 8: Ask a parent
+
+**Status:** dropped on 2026-12-31, before it was planned: "Given that this is only useful before locking, I'm thinking we might just scrap the entire PIN in child app feature." The child's app cannot show anything once the PC is locked, and before that, the phone does the same while the PC is online. More time comes with [part 6](#part-6-parents-app) instead, without a PIN. A button in the child's app that opens the parent's app is an idea for later, see the specification.
+
+**Open points of part 8**
+
+- [x] What more time means: moved to part 6.
+- [x] What a parent can do once the PC is locked: more time in `--setup`, and later in the parent's app, see part 6.
+- [x] How much a PIN can give at most, what it looks like, what happens after wrong tries, and where it is kept: there is no PIN.
+- [x] Whether `--setup` suggests switching locking on: it already asks for that when an account is added, with "no" as the default, since step 5.1.
+- [x] What happens to the two open points that part 7 left: they are known open issues now.
+- [x] `ParentAction.Lock` does not say when it was made: moved to part 6.
+
 ## Known open issues
 
 - **The other accounts for the browser** (step 4.5), deferred on 2026-12-28: "Let's skip and plan on dropping 4.5, but don't completely forget about it yet - I might want to come back to it". The user that the application creates works well, is hidden, and is cleaned up. An existing account would no longer keep the Google sign-in apart from what else that account does. Before it is dropped for good, ask the parent. When it is picked up:
   - The account that runs the browser is chosen when installing: a new limited user (the default), an existing account, or the parent's own (`self`). An account that does not exist, or a wrong password, makes the installation fail, and never leads to a new user silently. The account's name is shown before its password is asked for, in a window. Only a user that this application created is ever deleted.
   - Does the hidden browser work in a service that runs as an administrator? Only tested with a limited user. Needs a spike before `self` is offered.
   - The parent's app (part 6) will do the Google sign-in for the created user only. Picking this up after part 6 means changing that sign-in again.
+- **A followed device that nobody uses** (from part 7), deferred on 2026-12-31, as it needs weeks of watching: Google may drop such a device, for example one that only sets the rules for several siblings. Is there a sign of that before the rules can no longer be read?
+- **`--setup` by hand may read before the sign-in window is closed** (from part 7), deferred on 2026-12-31, as it does not concern the installed program: in a terminal with administrator rights, Edge starts itself again with normal rights. The hidden browser ended with code 21 in the spike on 2026-12-28. Not checked in the program itself.
