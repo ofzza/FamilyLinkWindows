@@ -1,6 +1,8 @@
 <Project>
 
   <PropertyGroup>
+    <!-- The version of everything here, which Windows shows for the installed program -->
+    <Version>0.1.0</Version>
     <!-- Playwright brings a Node.js of about 100 MB for each system. Only Windows ever uses it here, and on a system
          that Playwright does not recognise, it would copy all of them into the output of every project. -->
     <PlaywrightPlatform>win</PlaywrightPlatform>

@@ -50,4 +50,12 @@ jobs:
       # Builds src and tests
       - run: dotnet build FamilyLinkWindows.slnx -c Release --no-restore
 
+      # The tests install it on this machine.
+      - name: Make the installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./installer/build.ps1
+          "FAMILYLINKWINDOWS_INSTALLER_FILE=$((Get-ChildItem installer/out/*-installer.exe).FullName)" >> $env:GITHUB_ENV
+
       - run: dotnet test --solution FamilyLinkWindows.slnx -c Release --no-build

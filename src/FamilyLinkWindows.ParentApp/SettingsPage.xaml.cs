@@ -27,6 +27,8 @@ internal sealed partial class SettingsPage : UserControl
     };
   }
 
+  public void ShowParents() => Parents.BringIntoView();
+
   private SettingsForm Form => new((Zone.SelectedItem as TimeZoneInfo)?.Id, Offline.Text, NeedsParent.Text, Warnings.Text, Pause.Text);
 
   public void Load()

@@ -42,11 +42,12 @@ See [WORKFLOW.custom.md](./WORKFLOW.custom.md).
 
 ```
 FamilyLinkWindows.slnx     Solution (slnx format): /src/, /tests/ solution folders
-Directory.Build.props      Settings of every project: only Playwright's Windows files are copied
+Directory.Build.props      Settings of every project: the version, and only Playwright's Windows files are copied
 global.json                Selects the test runner that xUnit v3 needs
 src/                       Library and application projects, one directory per project
 tests/                     Test projects, one per tested project (<Project>.Tests)
 assets/                    The icon, and the script that makes its Windows files. Never edit those by hand
+installer/                 The installer (Inno Setup), and the script that makes it
 .github/workflows/ci.yml   GitHub Actions CI
 .github/dependabot.yml     Weekly dependency updates
 .vscode/extensions.json    Recommended VSCode extensions: C# Dev Kit, TODO Highlight
@@ -64,6 +65,7 @@ Each new project gets its own directory under `src/` or `tests/`, named after th
 - `dotnet build FamilyLinkWindows.slnx`: builds everything.
 - `../DotNetSelfManagedService` has to be checked out next to this repository, as a project refers to it by path.
 - `dotnet test --solution FamilyLinkWindows.slnx`: runs every test project. A single project: `dotnet test --project tests/<Project>.Tests`.
+- `installer/build.ps1`, on Windows: makes the installer in `installer/out/`. It installs nothing.
 
 ## Testing
 
@@ -119,6 +121,9 @@ There is no `.editorconfig` in this repository. Follow the surrounding code.
 - **The parent's app without approval can only read.** Its pipe allows nothing else, and the decider must never read from it. Changes only happen in the window that Windows has approved.
 - **Who is at the PC is `SessionUser`, and not who runs the program,** as a parent with a standard account approves with the password of an administrator.
 - **`Notifications.cs` and `TrayIcon.cs` of the child's app are also compiled into the parent's app.** To look at the windows of that one, start it with `--check <folder>`, which draws them into pictures.
+- **The installer only runs `--install` and `--uninstall`.** Whatever installing needs belongs into the program, so that both ways do the same. Only getting .NET is its own, as the program does not start without it.
+- **The names of the installer must not change:** the `AppId` and the folder in `installer/FamilyLinkWindows.iss`, and the same in `InstallerEntry.cs`. Windows would otherwise list the program twice, or go on listing it after `--uninstall`.
+- **Inno Setup is fixed to one version with its checksum** in `installer/build.ps1`, as what it makes runs with full rights on other PCs. Dependabot does not see it.
 - **`ChildAppNames.NotificationId` and `ParentAppNames.NotificationId` must not change,** as Windows keeps for it whether an account allows urgent notifications.
 - **No test may lock a session,** as that would disconnect whoever runs it. Tests use a stand-in for `IWindowsSessions`, and only list the real sessions.
 - **`--setup` has to work without Family Link and without the reader,** as that is when a parent has to give extra time, or keep the last known rules for longer. So neither may start the reader again: use `ChangeForDecider`.
@@ -131,7 +136,7 @@ There is no `.editorconfig` in this repository. Follow the surrounding code.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every pull request targeting `master` or `develop`, and on every push to either. It runs on an `[ubuntu-latest, windows-latest]` matrix with `fail-fast: false`. It checks out `DotNetSelfManagedService` (`develop`) next to this repository, so a change there can break it. Steps: `dotnet restore FamilyLinkWindows.slnx` → `dotnet build -c Release --no-restore` → `dotnet test --solution FamilyLinkWindows.slnx -c Release --no-build`. In-progress runs are cancelled only for pull requests, never for `master`.
+`.github/workflows/ci.yml` runs on every pull request targeting `master` or `develop`, and on every push to either. It runs on an `[ubuntu-latest, windows-latest]` matrix with `fail-fast: false`. It checks out `DotNetSelfManagedService` (`develop`) next to this repository, so a change there can break it. Steps: `dotnet restore FamilyLinkWindows.slnx` → `dotnet build -c Release --no-restore` → `installer/build.ps1`, only on Windows → `dotnet test --solution FamilyLinkWindows.slnx -c Release --no-build`. In-progress runs are cancelled only for pull requests, never for `master`.
 
 `.github/dependabot.yml` opens weekly NuGet and github-actions updates against `develop`. All NuGet updates are grouped into one pull request. New major versions of packages are left out, as a person decides on those: for now, everything stays on .NET 10 (LTS).
 

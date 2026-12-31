@@ -16,21 +16,32 @@ Jump to section:
 
 # Usage
 
-There is no version to download yet. You can build it and run it by hand, which only shows what the PC would do:
+There is no version to download yet, but you can make the installer yourself with [`installer/build.ps1`](./installer/README.md). It needs 64-bit Windows 10 (version 2004) or newer, with Microsoft Edge or Google Chrome. This is for testing, best in a virtual machine.
+
+1. **Sign in to your own Windows account**, and not to the one of a child, and start the installer. It is not signed, so Windows warns about an unknown publisher. The installer gets .NET from Microsoft when that is missing.
+2. **Choose "Set it up now"** on its last page, and sign in to Google as the parent. Later, the icon next to the clock leads to everything.
+3. **Add the Windows account of your child**, and choose which of the child's devices the PC follows.
+4. **Enable the rules** for that account. Nothing is locked before.
+
+To update it, start a newer installer. To remove it, use "Installed apps" in the settings of Windows.
+
+It adds a Windows user, two services and the icon. [Its README](./src/FamilyLinkWindows/README.md) explains what they do, the settings, and where everything is kept.
+
+## Without the installer
+
+The program does the same in a terminal with administrator rights. It then needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0):
+
+```powershell
+FamilyLinkWindows.exe --install      # then use the icon next to the clock, or --setup
+FamilyLinkWindows.exe --uninstall    # removes it again, and asks about the settings
+```
+
+It also runs by hand, without installing anything. That only shows what the PC would do:
 
 ```powershell
 FamilyLinkWindows.exe --setup    # sign in to Google, and choose which child and device the PC follows
 FamilyLinkWindows.exe            # read the rules every few minutes, and show what would happen
 ```
-
-It can also be installed, which adds a Windows user and two services. They report in the event log what the PC would do, and only lock an account once you enable the rules for it. After installing, an icon next to the clock leads to everything else: signing in to Google, choosing which Windows account belongs to which child, and enabling the rules. This is for testing, best in a virtual machine:
-
-```powershell
-FamilyLinkWindows.exe --install      # in a terminal with administrator rights, then use the icon next to the clock, or --setup
-FamilyLinkWindows.exe --uninstall    # removes it again, and asks about the settings
-```
-
-It needs Windows with Microsoft Edge, and the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). [Its README](./src/FamilyLinkWindows/README.md) explains the settings and where they are kept.
 
 # Development
 
@@ -46,6 +57,7 @@ Requires the .NET 10 SDK, and [DotNetSelfManagedService](https://github.com/ofzz
 | `src/FamilyLinkWindows.Messages/`   | What the decider tells the apps, and what these say                                             |
 | `src/FamilyLinkWindows.ParentApp/`  | The parent's app, which shows the state and changes everything                                  |
 | `assets/`                           | The icon of the programs, and the script that makes its Windows files                           |
+| `installer/`                        | The installer, and the script that makes it                                                     |
 | `tests/`                            | The tests of each project                                                                       |
 
 - `dotnet build FamilyLinkWindows.slnx` - builds every project.

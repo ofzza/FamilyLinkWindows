@@ -83,6 +83,8 @@ internal static class Check
     var now = DateTimeOffset.Now;
     var good = Prepare(Path.Combine(directory, "good"), now, isSetUp: true, null);
     var bad = Prepare(Path.Combine(directory, "bad"), now, isSetUp: true, new(ReadProblem.SignedOut, "The Google sign-in has expired."));
+    var nobody = Prepare(Path.Combine(directory, "nobody"), now, isSetUp: true, null);
+    nobody.SetParent(new Accounts().List()[^1], isParent: false);
     var empty = Prepare(Path.Combine(directory, "empty"), now, isSetUp: false, new(ReadProblem.SignedOut, "Nobody has signed in to Google yet."));
     BrowserKind[] browsers = [BrowserKind.Edge, BrowserKind.Chrome];
     Func<Window> State(ParentControl control) => () =>
@@ -95,6 +97,7 @@ internal static class Check
     [
       ("state", State(good)), ("state-problem", State(bad)), ("state-empty", State(empty)),
       ("children", () => new ManageWindow(good, browsers, Pages.Children, null)), ("children-problem", () => new ManageWindow(bad, browsers, Pages.Children, null)),
+      ("children-no-parent", () => new ManageWindow(nobody, browsers, Pages.Children, null)),
       ("children-empty", () => new ManageWindow(empty, browsers, Pages.Children, null)),
       ("settings", () => new ManageWindow(good, browsers, Pages.Settings, null)), ("google", () => new ManageWindow(good, browsers, Pages.Google, null)),
       // Everything that is closed at first.

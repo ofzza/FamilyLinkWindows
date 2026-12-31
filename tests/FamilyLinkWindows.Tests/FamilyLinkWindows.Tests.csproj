@@ -26,4 +26,9 @@
     <ProjectReference Include="..\..\src\FamilyLinkWindows\FamilyLinkWindows.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- To compare its names with those of the program -->
+    <None Include="..\..\installer\FamilyLinkWindows.iss" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

@@ -871,11 +871,11 @@ Until step 7.2, all time counts while the session is unlocked and in use.
 
 ### Step 9.1: the installer
 
-**Status:** approved on 2026-12-31.
+**Status:** done on 2026-12-31. Tried in the virtual machine: two updates, removing it with both answers, a missing .NET without and with internet, and "Set it up now".
 
 **What the parent sees**
 
-- **Installing:** a page that says what this is, and that it is unofficial. Then the progress, and a last page that names the icon next to the clock. After the first installation, that page offers "Set it up now", which opens the parent's app at the Google sign-in. Windows asks for approval once, at the start.
+- **Installing:** a page that says what this is, and that it is unofficial. Then the progress, and a last page that names the icon next to the clock. When the program was not installed before, that page offers "Set it up now", which opens the parent's app at the Google sign-in. Windows asks for approval once, at the start.
 - **Updating:** running a newer installer does the same, keeps everything that is set up, and does not offer "Set it up now".
 - **When it does not work,** it shows what `--install` has said, and leaves nothing of its own behind.
 - **Removing,** under "Installed apps" in Windows: asks whether to delete the settings too, with "no" as the default, and then runs `--uninstall`. It offers to restart Windows when something can only be deleted then.

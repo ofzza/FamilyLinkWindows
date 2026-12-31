@@ -17,6 +17,13 @@
           <Button x:Name="GraceSignIn" Content="Go to the Google sign-in" Margin="0,8,0,0" />
         </StackPanel>
       </Border>
+      <Border x:Name="NoParent" Style="{StaticResource Card}">
+        <StackPanel>
+          <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Text="Nobody has the icon next to the clock" />
+          <TextBlock TextWrapping="Wrap" Margin="0,4,0,8" Text="The account of a child never gets it. Choose your own Windows account, so that you can find this window again." />
+          <Button x:Name="GoToParents" Content="Choose who gets it" />
+        </StackPanel>
+      </Border>
       <StackPanel x:Name="Accounts" />
       <Expander x:Name="AddSection" Header="Add the Windows account of a child">
         <StackPanel>

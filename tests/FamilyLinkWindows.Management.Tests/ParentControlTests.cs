@@ -188,6 +188,18 @@ public sealed class ParentControlTests : IDisposable
     Assert.Equal([(false, "kid"), (false, "ivo"), (true, "parent")], _control.FindParents().Select(p => (p.IsParent, p.Account.Name)));
   }
 
+  /// <summary>A parent can install it from the account of a child, which then loses the app again.</summary>
+  [Fact]
+  public void WhenNobodyGetsTheApp_ItIsKnown()
+  {
+    var ivo = _control.FindFreeAccounts()[0];
+    Assert.True(_control.HasNoParent);
+    _control.SetParent(ivo, true);
+    Assert.False(_control.HasNoParent);
+    _control.Add(ivo, FakeReader.Ivo, FakeReader.Ivo.Devices[0], Zagreb);
+    Assert.True(_control.HasNoParent);
+  }
+
   [Fact]
   public void TheForm_OnlyStartsTheReaderAgain_ForAnotherTimeZone()
   {

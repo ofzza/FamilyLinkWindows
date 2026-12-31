@@ -179,6 +179,111 @@ public sealed class RealInstallationTests
     }
   }
 
+  /// <summary>
+  /// The real installer, without its windows. It runs what the test above has tried, so this is about what it adds: the
+  /// entry in Windows, its own files, and telling whether it worked.
+  /// </summary>
+  [Fact(Skip = "Only on GitHub.", SkipUnless = nameof(Enabled))]
+  public async Task TheInstaller_InstallsUpdatesAndRemovesIt()
+  {
+    // Fails without it, as nobody would notice otherwise that this is never tested.
+    var installer = Environment.GetEnvironmentVariable("FAMILYLINKWINDOWS_INSTALLER_FILE") ?? throw new InvalidOperationException("The workflow has to make the installer first.");
+    try
+    {
+      Assert.StartsWith("0", await RunWindows("net.exe", "user", ReaderAccount.UserName, ReaderAccount.NewPassword()[..12] + "a!", "/add"), StringComparison.Ordinal);
+      Assert.Contains("that this program has not created", await RunInstaller(installer, works: false), StringComparison.Ordinal);
+      Assert.Null(FindEntry());
+      Assert.False(Directory.Exists(InstallerEntry.Folder));
+      Assert.StartsWith("0", await RunWindows("net.exe", "user", ReaderAccount.UserName, "/delete"), StringComparison.Ordinal);
+
+      await RunInstaller(installer, works: true);
+      Assert.True(WindowsReaderService.IsInstalled);
+      Assert.All(Apps, a => Assert.True(File.Exists(a)));
+      Assert.Equal(InstallerEntry.Version, FindEntry()?.Version);
+      Assert.True(File.Exists(FindEntry()!.Value.Uninstaller));
+
+      // An update keeps the settings. One that is done in a terminal also changes the version that Windows shows.
+      Settings.Change(SettingsFile, s => s with { ReadEveryMinutes = 7 });
+      await RunInstaller(installer, works: true);
+      using (var key = Registry.LocalMachine.OpenSubKey(InstallerEntry.Key, writable: true)!)
+      {
+        key.SetValue("DisplayVersion", "0.0.1");
+      }
+      await Run("Updated FamilyLinkWindows.decider", 0, "--install");
+      Assert.Equal(InstallerEntry.Version, FindEntry()?.Version);
+      Assert.Equal(7, Settings.Load(SettingsFile).ReadEveryMinutes);
+
+      await RunInstaller(FindEntry()!.Value.Uninstaller, works: true);
+      Assert.False(WindowsReaderService.IsInstalled);
+      Assert.Null(FindEntry());
+      // Nothing of the program waits for a restart, as its uninstaller runs a copy.
+      Assert.Empty(Directory.GetDirectories(Path.GetDirectoryName(Program)!, "FamilyLinkWindows~*"));
+      Assert.False(Directory.Exists(Program));
+      Assert.Equal(7, Settings.Load(SettingsFile).ReadEveryMinutes);
+      await WaitUntilGone(InstallerEntry.Folder);
+
+      await RunInstaller(installer, works: true);
+      await Run("The Google sign-in is deleted.", 0, "--uninstall", "--purge");
+      Assert.Null(FindEntry());
+      Assert.False(Directory.Exists(InstallerEntry.Folder));
+      Assert.False(Directory.Exists(Data));
+    }
+    finally
+    {
+      await ProgramTests.Run("--uninstall", "--purge");
+    }
+  }
+
+  /// <returns>What it has written into its log, which has everything that the program has said.</returns>
+  private static async Task<string> RunInstaller(string program, bool works)
+  {
+    var log = Path.Combine(Path.GetTempPath(), $"FamilyLinkWindowsTests-{Guid.NewGuid():N}.log");
+    try
+    {
+      var result = await RunWindows(program, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", $"/LOG={log}");
+      var text = await ReadOnceClosed(log);
+      TestContext.Current.TestOutputHelper?.WriteLine($"{Path.GetFileName(program)}: {result}\n{text}");
+      Assert.Equal(works, result == "0");
+      return text;
+    }
+    finally
+    {
+      File.Delete(log);
+    }
+  }
+
+  /// <summary>The uninstaller goes on in a copy of itself, which still writes the log when the first one has ended.</summary>
+  private static async Task<string> ReadOnceClosed(string log)
+  {
+    for (var i = 0; ; i++)
+    {
+      try
+      {
+        return await File.ReadAllTextAsync(log, TestContext.Current.CancellationToken);
+      }
+      catch (IOException) when (i < 20)
+      {
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+      }
+    }
+  }
+
+  private static (string? Version, string Uninstaller)? FindEntry()
+  {
+    using var key = Registry.LocalMachine.OpenSubKey(InstallerEntry.Key);
+    return key is null ? null : (key.GetValue("DisplayVersion") as string, ((string)key.GetValue("UninstallString")!).Trim('"'));
+  }
+
+  /// <summary>The uninstaller deletes itself last, when it has already ended.</summary>
+  private static async Task WaitUntilGone(string folder)
+  {
+    for (var i = 0; i < 20 && Directory.Exists(folder); i++)
+    {
+      await Task.Delay(500, TestContext.Current.CancellationToken);
+    }
+    Assert.False(Directory.Exists(folder));
+  }
+
   private static bool HasNotifications()
   {
     return AppSetup.Notifications.All(n =>

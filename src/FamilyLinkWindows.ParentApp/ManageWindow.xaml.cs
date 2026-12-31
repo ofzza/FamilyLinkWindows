@@ -50,6 +50,14 @@ internal sealed partial class ManageWindow : Window
 
   public void Show(string page) => Tabs.SelectedItem = page switch { Pages.Settings => SettingsTab, Pages.Google => GoogleTab, _ => ChildrenTab };
 
+  /// <summary>Leads to where a parent chooses who gets the app.</summary>
+  public void ShowParents()
+  {
+    Show(Pages.Settings);
+    // The page only gets its size once it is shown.
+    Dispatcher.InvokeAsync(_settings.ShowParents, DispatcherPriority.Loaded);
+  }
+
   /// <summary>Does something that is over at once.</summary>
   public void Do(Action work, string? done = null)
   {

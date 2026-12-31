@@ -160,6 +160,9 @@ internal sealed class ParentControl(DataDirectory data, InstalledReader reader, 
     return [.. FindFreeAccounts().Select(a => (a, settings.Parents?.Any(p => ParentActions.IsSame(p.Id, a.Id)) == true))];
   }
 
+  /// <summary>Whether no account gets the app, for example after a parent has installed it from the account of a child.</summary>
+  public bool HasNoParent => Load().Parents is not { Count: > 0 };
+
   public void SetParent(WindowsAccount account, bool isParent) => reader.ChangeForDecider(s => s.SetParent(new(account.Id, account.Name), isParent));
 
   /// <summary>Each browser has a sign-in of its own, so this usually needs a new one.</summary>

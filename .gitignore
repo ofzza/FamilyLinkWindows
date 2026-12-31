@@ -9,6 +9,8 @@ obj/
 
 # Build and pack output
 artifacts/
+/installer/.tools/
+/installer/out/
 *.nupkg
 *.snupkg
 

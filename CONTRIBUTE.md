@@ -31,6 +31,7 @@ FamilyLinkWindows.slnx  Solution
 src/                    Library and application projects
 tests/                  Test projects, one per tested project (<Project>.Tests)
 assets/                 The icon of the programs
+installer/              The installer, and the script that makes it
 ```
 
 Every project lives in its own directory under `src/` or `tests/`, is registered in the solution, and documents itself in its own `README.md`.
@@ -48,6 +49,7 @@ Terms used across code, comments and documentation. Use them as defined here. A 
 | Extra time      | Time that a parent gives on the PC, in which nothing locks the account until it ends                                                  |
 | Followed device | The child's Family Link device whose rules the PC applies                                                                             |
 | Grace period    | How long the last known rules keep applying when they cannot be read                                                                  |
+| Installer       | The program with windows that runs `--install` and `--uninstall`                                                                      |
 | Lock            | Keeping a Windows account out of its session, by disconnecting it whenever it is in use                                               |
 | Parent's app    | The program in a parent's session that shows the state next to the clock, and changes everything after Windows has asked for approval |
 | Reader          | The service that reads Family Link through the browser, with few rights                                                               |

@@ -29,6 +29,7 @@ internal static class ProgramSetup
       AfterInstall = setup =>
       {
         AppSetup.AddNotifications();
+        InstallerEntry.Update();
         if (setup.InstalledBefore.Count == 0)
         {
           setup.Output.WriteLine("Nothing is restricted yet. Next, use --setup in a terminal with administrator rights.");
@@ -43,6 +44,7 @@ internal static class ProgramSetup
       AfterUninstall = setup =>
       {
         AppSetup.RemoveNotifications();
+        InstallerEntry.Remove();
         // Otherwise it was done together with the service.
         if (setup.InstalledBefore.Count == 0)
         {

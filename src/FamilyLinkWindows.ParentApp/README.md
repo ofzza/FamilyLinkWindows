@@ -15,6 +15,7 @@ It has two halves, which are two processes:
 
 - **One window for changes** is enough for each session. While it is open, a click on the icon leads to it.
 - **Whatever takes longer** runs next to the window, such as starting the reader again. Nothing else can be changed meanwhile. Closing the window during a sign-in ends the sign-in first, so that the reader runs again.
+- **When nobody has the app any more**, the page for the children says so, and leads to where that is chosen. This happens when a parent installs the program from the account of a child, and then adds that account.
 - **What a parent types stays**, although everything else is shown again every second. The fields are only filled again when the settings have changed.
 - **It uses WPF** with the Fluent theme of Windows, and Windows Forms only for the icon. It needs the .NET Desktop Runtime. The icon and the notifications are the same code as in the [child's app](../FamilyLinkWindows.ChildApp/README.md).
 - **It also builds on Linux,** but only runs on Windows.

@@ -14,6 +14,8 @@ FamilyLinkWindows.exe --uninstall --purge  # remove everything
 
 ## The installed services
 
+The [installer](../../installer/README.md) runs `--install` and `--uninstall` with windows, and gets .NET when it is missing. Everything here applies to both ways.
+
 `--install` creates the services `FamilyLinkWindows.reader` and `FamilyLinkWindows.decider`, and a Windows user `FamilyLinkWindows` for the reader. That is a standard user with a random password that nobody knows, and it is not offered on the sign-in screen. The reader runs a hidden browser as this user, so that a child's account cannot reach the Google sign-in. An update keeps the user, the sign-in and the settings.
 
 After installing, use the icon of [the parent's app](#the-parents-app) next to the clock, or `--setup` **in a terminal with administrator rights**. That then sets up the installed program instead of what runs by hand, and says what applies now, how the last read went and whether the decider runs. The two have settings and a sign-in of their own.
@@ -159,6 +161,7 @@ What the parent's app needs too, such as the settings, is in [`FamilyLinkWindows
 | `SessionApps.cs`            | Keeps the apps of the children and of the parents running, and tells them what applies                  |
 | `WindowsSessionPrograms.cs` | Starts them in the sessions of their accounts, with the rights of these                                 |
 | `AwayReport.cs`             | What the child's app reports about whether somebody is at the PC, and how long that is believed         |
+| `InstallerEntry.cs`         | Keeps the entry of the installer under "Installed apps" right                                           |
 | `AppPipe.cs`                | The connection to an app                                                                                |
 | `AppSetup.cs`               | What the apps need on a PC: the .NET Desktop Runtime, names for their notifications, and a first parent |
 | `ConsoleLog.cs`             | Shows what the services report when they run by hand                                                    |

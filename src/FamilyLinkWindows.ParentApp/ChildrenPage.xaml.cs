@@ -28,6 +28,7 @@ internal sealed partial class ChildrenPage : UserControl
     GraceDay.Click += (_, _) => KeepLonger(TimeSpan.FromDays(1));
     GraceWeek.Click += (_, _) => KeepLonger(TimeSpan.FromDays(7));
     GraceSignIn.Click += (_, _) => _window.Show(Pages.Google);
+    GoToParents.Click += (_, _) => _window.ShowParents();
     GoToGoogle.Click += (_, _) => _window.Show(Pages.Google);
     Add.Click += async (_, _) => await AddAsync();
     Zone.ItemsSource = TimeZoneInfo.GetSystemTimeZones();
@@ -71,6 +72,7 @@ internal sealed partial class ChildrenPage : UserControl
     {
       card.Load(settings, children);
     }
+    NoParent.Visibility = Look.If(_control.HasNoParent);
     NeedsSignIn.Visibility = Look.If(children is null or { Count: 0 });
     NobodyLeft.Visibility = Look.If(children is { Count: > 0 } && free.Count == 0);
     AddForm.Visibility = Look.If(children is { Count: > 0 } && free.Count > 0);
