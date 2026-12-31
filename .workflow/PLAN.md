@@ -554,25 +554,69 @@ Rejected: the child's app first, as the riskier piece would come last. Until ste
 
 ## Part 6: Parent's app
 
-**Status:** chosen on 2026-12-31, after part 8 was dropped. Its questions are being discussed, and nothing is planned yet.
+**Status:** chosen on 2026-12-31, after part 8 was dropped.
 
 **Goal:** a parent sees the state of the PC, changes the settings and gives more time without editing files. Serves must-haves 12, 19, 20, 22 and 23 of the specification.
 
 Split into steps, each planned when the one before it is done:
 
-| Step | What                                                                        | State   |
-| ---- | --------------------------------------------------------------------------- | ------- |
-| 6.1  | More time, and disabling and enabling the rules, in `--setup`               | Current |
-| 6.2  | The parent's app, which offers the same in a window. Probably split further | Outline |
+| Step | What                                                                                           | State   |
+| ---- | ---------------------------------------------------------------------------------------------- | ------- |
+| 6.1  | [More time](#step-61-more-time-in---setup), and disabling and enabling the rules, in `--setup` | Current |
+| 6.2  | The parent's app, which offers the same in a window. Probably split further                    | Outline |
 
 `--setup` comes first, as it is small and can be tried on its own, and the parent's app then only needs a window for what already works.
 
 **Open points of part 6**
 
-- [ ] What more time means (for step 6.1): nothing locks until a set time, or it works like bonus time in Family Link, or it depends on the restriction.
-- [ ] Disabling and enabling the rules (for step 6.1): `--setup` has that since step 5.1, as "Switch locking off", and it keeps the account, the child, the device and the used time. But the child's app does not run meanwhile. So the child sees nothing, and all time counts, also when nobody is there. Enabling them again on the same day can then lock at once. Should the child's app go on running meanwhile?
+- [x] What more time means (for step 6.1): nothing locks until a set time (2026-12-31). Rejected: like bonus time in Family Link, as 30 minutes given shortly before bedtime would end sooner than expected, and one meaning for each restriction, as a parent would have to give time twice when two of them are close.
+- [x] Disabling and enabling the rules (for step 6.1): `--setup` has that since step 5.1, as "Switch locking off", and it keeps the account, the child, the device and the used time. But the child's app does not run meanwhile. So the child sees nothing, and all time counts, also when nobody is there. Enabling them again on the same day can then lock at once. Should the child's app go on running meanwhile? No, but the time does not count while the rules are disabled, so that the day goes on where it stopped (2026-12-31). Rejected: counting on, with or without the child's app.
 - [x] What that switch is called: enable and disable, and not lock and unlock, as those are what Family Link does, and it would not be clear which one counts (2026-12-31).
-- [ ] A newer lock in Family Link has to end the time that was given (for step 6.1). Google sends when a lock was made, but `ParentAction.Lock` does not keep it. The form of the saved rules changes with that.
+- [x] A newer lock in Family Link has to end the time that was given (for step 6.1), see there. Google sends when a lock was made, but `ParentAction.Lock` does not keep it. The form of the saved rules changes with that.
+
+### Step 6.1: more time in `--setup`
+
+**Status:** approved on 2026-12-31.
+
+**Goal:** a parent can let a child go on at the PC, before or after it has locked, and can disable all rules for a child and enable them again. Serves must-haves 20 and 23 of the specification.
+
+**Agreed** on 2026-12-31, next to the open points above:
+
+- **Extra time** is its name, to keep it apart from the bonus time of Family Link. It belongs to one Windows account, and is 24 hours at most each time.
+- **It ends** at its time, when a parent ends it in `--setup`, or with a newer lock in Family Link.
+- **The grace period keeps its own entry**, "Keep the last known rules for longer", as a week without a connection should not lift every bedtime.
+- **Enable and disable** are the words for the switch. The setting `lock` becomes `enabled`. Rejected: keeping the old name, or reading both, as there are only test installations.
+
+**Decisions**
+
+- **What it does:** until its end, no restriction locks the account: no bedtime, school time, daily limit, older lock in Family Link or grace period that has ended. After that, all of them apply again, so an older lock then locks at once.
+- **Its end:** the amount is added to the next lock, or to now when the PC is locked. The parent sees the time before confirming. Giving more while it runs adds to its end. For the daily limit, the next lock is when the time would be used up without a break.
+- **The used time goes on counting** meanwhile, as only the lock is put off.
+- **When it is offered:** while the rules are enabled, and the PC is locked or would lock within 24 hours. Otherwise, there is nothing to put off.
+- **Where it is kept:** in the assignment in `settings.json`, as `extraTime` with `givenAt` and `until`. The decider notices it within a few seconds, and the reader is not started again, so this works without a connection and with a broken reader.
+- **A newer lock in Family Link:** `ParentAction.Lock` gets the time when it was made, which Google sends. A lock that was made after `givenAt` counts, and an older one does not. The form of the saved rules changes, so their version does too.
+- **While the rules are disabled:** the time does not count, the child's app does not run, and nothing locks. The event log still says what the other restrictions would do, and only names the daily limit. An account that was just added starts like this.
+- **Disabling** happens at once. **Enabling** only asks when it would lock the PC right now, or when the child's app has never run in that account, as it then explains what happens.
+- **The menu** begins with what is needed most: for each account, extra time and the switch come first. The switch says "Disable the screen time rules for Child", as "Disable Child" could mean the Windows account.
+- **The child's app** says "A parent has given you extra time" and until when, and leaves out the daily limit when nothing of it is left. It warns before the end as before every lock.
+- **The event log** says when extra time begins and until when it runs, and when the rules are enabled or disabled.
+- **By hand**, there is neither, as nothing is locked.
+
+**Limits**
+
+- Extra time that the child does not use is lost.
+- While it runs, changes in Family Link other than a lock do not count, such as an earlier bedtime.
+- When a parent locks the device and unlocks it again, what is left of the extra time applies again.
+- Settings from an older version are refused because of the new name. The file has to be changed by hand once, or everything set up again.
+
+**Tests and documentation**
+
+- Without Windows: extra time against every restriction, before and after a lock, across midnight and the change to summer time, given twice, ended early, and with an older and a newer lock, an unlock and bonus time. Its end with the daily limit and with breaks. Disabling and enabling during a day, over midnight, and with extra time that still runs. The menu, also without Family Link and with a broken reader. What the child reads, and the warnings before the end. That the event log gets no entry every few seconds. The new form of the rules, and that the old settings are refused with a clear message.
+- On GitHub: the installation test with the new setting.
+- By hand in the virtual machine, with a prepared script that also renames the setting: extra time before a lock and after one, without a connection, given twice, ended early and by a lock in Family Link, and disabling and enabling again.
+- Updated: the READMEs, `AGENTS.md`, and the glossary with **Extra time**: time that a parent gives on the PC, in which nothing locks the account until it ends. **Dry run** then also names disabled rules.
+
+**Works when**, in the virtual machine, a locked account can be used again within seconds after a parent has given extra time, it locks when that ends, and after disabling and enabling the rules, the day goes on with the same used time.
 
 ## Part 7: Time on the PC and the daily limit
 
@@ -596,7 +640,7 @@ Until step 7.2, all time counts while the session is unlocked and in use.
 - **Used time** survives a restart, and is kept where the child cannot change it.
 - **Unlocking** the followed device after the limit of the PC is used up also lifts it on the PC, for the rest of that day.
 - **Warnings** come at the same times as before the other locks, and the icon shows how much time is left today.
-- **Accounts with locking off** are counted too, and the event log says when the PC would lock. The child's app does not run there, so nothing pauses the count.
+- **Accounts with locking off** are counted too, and the event log says when the PC would lock. (Replaced in step 6.1: they are not counted.) The child's app does not run there, so nothing pauses the count.
 
 **Open points of part 7**
 
