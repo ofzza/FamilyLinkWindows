@@ -560,11 +560,11 @@ Rejected: the child's app first, as the riskier piece would come last. Until ste
 
 Split into steps, each planned when the one before it is done:
 
-| Step | What                                                                                           | State   |
-| ---- | ---------------------------------------------------------------------------------------------- | ------- |
-| 6.1  | [More time](#step-61-more-time-in---setup), and disabling and enabling the rules, in `--setup` | Done    |
-| 6.2  | [What the child sees](#step-62-what-the-child-sees): the time left first, and another icon     | Done    |
-| 6.3  | The parent's app, which offers the same in a window. Probably split further                    | Outline |
+| Step | What                                                                                                        | State   |
+| ---- | ----------------------------------------------------------------------------------------------------------- | ------- |
+| 6.1  | [More time](#step-61-more-time-in---setup), and disabling and enabling the rules, in `--setup`              | Done    |
+| 6.2  | [What the child sees](#step-62-what-the-child-sees): the time left first, and another icon                  | Done    |
+| 6.3  | [The parent's app](#step-63-the-parents-app): state, more time, settings and the Google sign-in in a window | Current |
 
 `--setup` comes first, as it is small and can be tried on its own, and the parent's app then only needs a window for what already works.
 
@@ -637,6 +637,67 @@ It comes from the try of step 6.1: "until 17:31" and "10 minutes left today" in 
 - **The parent's icon replaces the clock** in the tray, in the window, for both programs, and later for the parent's app. It is blue, and orange from the first warning on or when a parent is needed. `icon.svg` moves to `assets/`, with the icon files for Windows made from it. `icon.png` is deleted, as 24 pixels are too few.
 - **Its origin** is named in the README.
 - **Tests:** only automated ones. The parent tries it together with step 6.3.
+
+### Step 6.3: the parent's app
+
+**Status:** approved on 2026-12-31.
+
+**Goal:** a parent sees the state of the PC next to the clock, and does everything there that `--setup` can do, and most of what only `settings.json` could. Serves must-haves 4, 5, 12, 19, 20, 22 and 23 of the specification.
+
+**Agreed** on 2026-12-31:
+
+- **Everything in one step:** "Let's get to a full version quickly and then iterate". Rejected: three steps, for the state and more time, the settings, and the Google sign-in.
+- **Windows asks for approval once,** and the window then stays approved until it is closed: "It is already running on an admin desktop - leaving the window open is no worse than having left the desktop unattended". Rejected: asking for each change.
+- **The Windows account that installs gets the app.** Others are added or removed in `--setup`. Rejected: every administrator, as a parent with a standard account would not get it.
+- **A click on the icon opens a window.** Rejected: only a menu, as it has little room for the state.
+
+**What the parent sees**
+
+- **The icon** is the same as the child's. It is orange when a parent is needed, and blue otherwise. A child's lock that comes soon does not change it. Its text names each account with its time left.
+- **The first window** needs no approval. For each account it shows what the child sees, with the details, or that the rules are disabled. It also shows how reading Family Link goes, and what to do when it does not work.
+- **Its buttons** carry the shield of Windows. The first one that is used makes Windows ask, and the approved window then takes the place of the first one, at the account that was chosen.
+- **The approved window** has three pages:
+  - **Children:** for each account the state, extra time (15 or 30 minutes, 1 or 2 hours, or any amount) and ending it, enabling and disabling the rules, which of the four restrictions apply, whom it follows, and removing it. Also adding an account, and keeping the last known rules for longer while they cannot be read.
+  - **Settings:** the time zone, both grace periods, when the child is warned, when the count pauses, and which Windows accounts get the parent's app.
+  - **Google:** how the sign-in is doing, signing in again or with another account, and the browser.
+- **A notification** says that a parent is needed, once when that begins, and once after each sign-in to Windows while it lasts.
+- **Only in `settings.json`** stay how often the services work, how often the child is reminded, and how long the reader may take to start.
+
+**Decisions**
+
+- **A new program,** `FamilyLinkWindows.ParentApp`, with WPF like the child's app. It has two modes: next to the clock without rights, and the approved window.
+- **The decider starts it** in the session of the parent, sends it the state, and starts it again if it ends, as it does with the child's app. The connection only lets that account read, and nothing is ever read from it. So the app without rights cannot change anything. Rejected: a normal startup entry, as the app would need another way to the state, and would block updates.
+- **The approved window works like `--setup`,** on the same files and with the same code. For that, what `--setup` decides moves out of its questions, so that both do and refuse the same.
+- **A new library,** `FamilyLinkWindows.Management`, gets the 13 files that both programs need, such as the settings, the decisions and the control of the reader. The program itself cannot be shared, as it puts the parent's app into its folder and each would need the other first. Rejected: compiling the same files into both programs.
+- **Each change reads the settings again first,** as the window can be open for hours while `--setup` or another parent changes something.
+- **Who is at the PC** is the account of the session, and not the one that approved, as a parent with a standard account types the password of another. This decides who gets the app when installing, and which account the rules cannot be enabled for.
+- **The list of parents** is in `settings.json`, as `parents`. It is filled at the first `--install` of this version. An installation without anybody at the screen, such as over SSH, leaves it empty. An account that belongs to a child never gets the app.
+- **Before an update,** the decider ends the app and its approved window, as Windows does not replace a folder that is in use.
+- **The driver of the browser** is left out of the app's folder, as it has about 130 MB and is not needed there.
+- **Must-have 19** says now that Windows asks once for each time the window is opened for changes, not for each change.
+
+**Limits**
+
+- While the decider does not run, there is no icon. `--setup` still works then, and `--status` says why.
+- The used time in the approved window can be a minute old, as the decider only saves it that often.
+- Anybody at the PC can use an approved window that was left open.
+- Installing, updating and removing the program stay on the command line.
+
+**Not proven yet**
+
+- That Windows asks for approval when an app asks for it that a service has started. The virtual machine shows it. If it does not work, the app gets a normal startup entry instead, and the rest stays.
+
+**Order of work,** with one checkpoint at the end: the library, without any change in behaviour. The shared changes for `--setup`. The list of parents and starting the app. The icon and the first window. The approved window. The documentation.
+
+**Tests and documentation**
+
+- Without Windows: every change with what it refuses, also with settings that somebody else has changed meanwhile. The state for the parent, with several accounts, disabled rules and problems. When the notification comes. Who gets the app, and that an account of a child does not. That old settings still work.
+- On Windows: that every page can be created, in both themes, and that the connection refuses everybody else, and everything but reading. Pictures of all windows, for the parent to look at before the try by hand.
+- On GitHub: the installation test, with the app in its folder, its start, an update while it runs, and uninstalling.
+- By hand in the virtual machine, together with step 6.2: installing over the old version, the icon, each page, approval from an administrator and from a standard account with a password, the Google sign-in from the window, and an update while the window is open.
+- Updated: the READMEs, `CONTRIBUTE.md` with **Parent's app** in the glossary, and `AGENTS.md`.
+
+**Works when**, in the virtual machine, a parent gives extra time, changes a restriction and signs in to Google again without a terminal, and a locked child can go on within seconds.
 
 ## Part 7: Time on the PC and the daily limit
 
