@@ -17,12 +17,19 @@
     <!-- Choosing the theme in code is still marked as experimental -->
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
     <IsPackable>false</IsPackable>
+    <ApplicationIcon>..\..\assets\icon.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- They share names with WPF -->
     <Using Remove="System.Drawing" />
     <Using Remove="System.Windows.Forms" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The icon of the file itself cannot be read in every size, and there is only one -->
+    <EmbeddedResource Include="..\..\assets\icon.ico" LogicalName="icon.ico" />
+    <EmbeddedResource Include="..\..\assets\icon-attention.ico" LogicalName="icon-attention.ico" />
   </ItemGroup>
 
   <ItemGroup>

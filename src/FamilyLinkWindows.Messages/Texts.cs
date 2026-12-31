@@ -13,41 +13,52 @@ public static class Texts
   public const string First =
     "From now on, you are warned here before this PC locks. If Windows asks about urgent notifications, allow them. Otherwise, you do not see the warnings during a game.";
 
-  /// <summary>In a few words, for the tray icon and the top of the window.</summary>
+  /// <summary>What opens the <see cref="Breakdown"/>.</summary>
+  public const string More = "Details";
+
+  /// <summary>What matters most to the child: how much time is left.</summary>
   public static string Headline(ChildState state, DateTimeOffset now) => state switch
   {
     { IsAllowed: false } => "Locked",
+    { LocksAt: { } at } when LocksSoon(state, now) => $"{Duration(MinutesUntil(at, now))} left",
     { LocksAt: { } at } => $"You can use this PC until {Clock(at, now)}",
     _ => "You can use this PC",
   };
 
-  /// <summary>The rest of the window, or <see langword="null"/> when there is nothing more to say.</summary>
-  public static string? Details(ChildState state) => state switch
+  /// <summary>When the PC locks, or why it is locked, or <see langword="null"/> when the headline already says everything.</summary>
+  public static string? Below(ChildState state, DateTimeOffset now) => state switch
   {
-    { Reason: { } reason, IsAllowed: false } => Capital(Because(reason)) + ".",
-    { Reason: { } reason, LocksAt: not null } => $"Then it locks: {Because(reason)}.",
+    { IsAllowed: false, Reason: { } reason } => $"{Capital(Because(reason))}.",
+    { LocksAt: { } at } when LocksSoon(state, now) => $"This PC locks {At(at, now)}.",
     _ => null,
   };
 
-  /// <summary>
-  /// Until when a parent has given extra time, or how much bonus time is left, and how much of the daily limit, or
-  /// <see langword="null"/> without any of them. It can be more than until the next lock.
-  /// </summary>
-  public static string? Left(ChildState state, DateTimeOffset now) => Left(state, now, "A parent has given you extra time");
-
-  private static string? Left(ChildState state, DateTimeOffset now, string extraTime)
+  /// <summary>How the time comes about, one line for each part. Nothing that the child needs, so it is only shown when asked for.</summary>
+  public static IReadOnlyList<string> Breakdown(ChildState state, DateTimeOffset now)
   {
-    var today = state.MinutesLeft is { } minutes ? $"{Duration(minutes)} left today" : null;
-    if (state.ExtraEnds is { } extra && extra > now)
+    if (!state.IsAllowed)
     {
-      return $"{extraTime} until {Clock(extra, now)}" + (state.MinutesLeft > 0 ? $". {today}" : "");
+      return [];
     }
-    if (state.BonusEnds - now is not { } bonus || bonus <= TimeSpan.Zero)
-    {
-      return today;
-    }
-    return $"{Duration((int)Math.Ceiling(bonus.TotalMinutes))} of bonus time left" + (state.MinutesLeft > 0 ? $", then {today}" : "");
+    string?[] lines =
+    [
+      state is { LocksAt: not null, Reason: { } reason } ? $"Why it locks: {Because(reason)}" : null,
+      state.MinutesLeft is { } minutes ? $"Daily limit: {(minutes > 0 ? $"{Duration(minutes)} left" : "used up")}" : null,
+      Left("Extra time", state.ExtraEnds),
+      Left("Bonus time", state.BonusEnds),
+      state is { FailingSince: not null, GraceEnds: { } end } && end > now ? $"Last known rules: until {Clock(end, now)}" : null,
+    ];
+    // As an amount like the daily limit, as several hours next to each other are hard to compare. The app can still have
+    // the old state for a moment.
+    string? Left(string what, DateTimeOffset? end) => end > now ? $"{what}: {Duration(MinutesUntil(end.Value, now))} left" : null;
+    return [.. lines.OfType<string>()];
   }
+
+  /// <summary>Further ahead than a day, an amount of time says less than the day.</summary>
+  private static bool LocksSoon(ChildState state, DateTimeOffset now) => state.IsAllowed && state.LocksAt - now <= TimeSpan.FromDays(1);
+
+  /// <summary>Rounded up, so that there is never nothing left while the PC can still be used.</summary>
+  private static int MinutesUntil(DateTimeOffset at, DateTimeOffset now) => Math.Max(1, (int)Math.Ceiling((at - now).TotalMinutes));
 
   private static string Duration(int minutes)
   {
@@ -57,13 +68,19 @@ public static class Texts
   }
 
   /// <summary>For the tray icon, which only has room for the most important.</summary>
-  public static string Short(ChildState state, DateTimeOffset now) => string.Join('\n',
-    new[] { Headline(state, now), state.FailingSince is null ? null : "The screen time rules cannot be read", Left(state, now, "Extra time") }.OfType<string>());
+  public static string Short(ChildState state, DateTimeOffset now) =>
+    Headline(state, now)
+      + (state.LocksAt is { } at && LocksSoon(state, now) ? $", until {Clock(at, now)}" : "")
+      + (state.FailingSince is null ? "" : $"\n{CannotBeRead}");
+
+  private const string CannotBeRead = "The screen time rules cannot be read";
 
   /// <summary>That a parent is needed, or <see langword="null"/> when nothing is wrong.</summary>
-  public static string? Problem(ChildState state, DateTimeOffset now) => state.FailingSince is null ? null
-    : "The screen time rules cannot be read. Please get a parent."
-      + (state is { IsAllowed: true, GraceEnds: { } end } ? $" Without that, this PC locks {At(end, now)}." : "");
+  public static string? Problem(ChildState state) => state.FailingSince is null ? null : $"{CannotBeRead}. Please get a parent.";
+
+  /// <summary>The same as a notification, which also has to say what happens otherwise.</summary>
+  public static string? Reminder(ChildState state, DateTimeOffset now) => Problem(state) is not { } problem ? null
+    : problem + (state is { IsAllowed: true, GraceEnds: { } end } ? $" Without that, this PC locks {At(end, now)}." : "");
 
   /// <param name="left">The time that is left, which is rounded up to minutes.</param>
   /// <param name="at">When it locks.</param>

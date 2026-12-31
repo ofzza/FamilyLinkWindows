@@ -4,8 +4,10 @@
         SizeToContent="WidthAndHeight" ResizeMode="NoResize" WindowStartupLocation="CenterScreen">
   <StackPanel Margin="24" MinWidth="320" MaxWidth="440">
     <TextBlock x:Name="Headline" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" />
-    <TextBlock x:Name="Details" Margin="0,8,0,0" TextWrapping="Wrap" />
-    <TextBlock x:Name="TimeLeft" Margin="0,8,0,0" TextWrapping="Wrap" />
+    <TextBlock x:Name="Below" Margin="0,8,0,0" TextWrapping="Wrap" />
     <TextBlock x:Name="Problem" Margin="0,16,0,0" TextWrapping="Wrap" FontWeight="SemiBold" />
+    <Expander x:Name="More" Margin="0,16,0,0">
+      <TextBlock x:Name="Breakdown" TextWrapping="Wrap" />
+    </Expander>
   </StackPanel>
 </Window>

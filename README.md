@@ -36,14 +36,15 @@ It needs Windows with Microsoft Edge, and the [.NET 10 Desktop Runtime](https://
 
 Requires the .NET 10 SDK, and [DotNetSelfManagedService](https://github.com/ofzza/DotNetSelfManagedService) checked out next to this repository, in a directory of that name.
 
-| Path                              |                                                                    |
-| --------------------------------- | ------------------------------------------------------------------ |
-| `src/FamilyLink.Core/`            | Decides whether a device may be used now, and until when           |
-| `src/FamilyLink.Reader/`          | Reads the rules from Family Link, through a signed-in browser      |
-| `src/FamilyLinkWindows/`          | The program: setup, settings, the reader and the decider           |
-| `src/FamilyLinkWindows.ChildApp/` | The child's app, which shows the time left and warns before a lock |
-| `src/FamilyLinkWindows.Messages/` | What the decider tells the child's app, and what that says         |
-| `tests/`                          | The tests of each project                                          |
+| Path                              |                                                                       |
+| --------------------------------- | --------------------------------------------------------------------- |
+| `src/FamilyLink.Core/`            | Decides whether a device may be used now, and until when              |
+| `src/FamilyLink.Reader/`          | Reads the rules from Family Link, through a signed-in browser         |
+| `src/FamilyLinkWindows/`          | The program: setup, settings, the reader and the decider              |
+| `src/FamilyLinkWindows.ChildApp/` | The child's app, which shows the time left and warns before a lock    |
+| `src/FamilyLinkWindows.Messages/` | What the decider tells the child's app, and what that says            |
+| `assets/`                         | The icon of the programs, and the script that makes its Windows files |
+| `tests/`                          | The tests of each project                                             |
 
 - `dotnet build FamilyLinkWindows.slnx` - builds every project.
 - `dotnet test --solution FamilyLinkWindows.slnx` - runs every test project.
@@ -55,3 +56,5 @@ GitHub Actions runs restore, build and test on every pull request targeting, and
 For reporting issues, contribution workflow and branching, see [CONTRIBUTE.md](./CONTRIBUTE.md).
 
 MIT - see [LICENSE.md](./LICENSE.md).
+
+The icon is not covered by that. It is a [free icon from Streamline](https://streamlinehq.com), with other colours, and a version of `family_link` from Google's [Material Symbols](https://github.com/google/material-design-icons) (Apache 2.0).

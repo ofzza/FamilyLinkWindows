@@ -51,7 +51,7 @@ public sealed class Warnings
       && (_reminded is null || (now - _reminded.Value).Duration() >= TimeSpan.FromMinutes(state.Times.ReminderEvery)))
     {
       _reminded = now;
-      return Texts.Problem(state, now);
+      return Texts.Reminder(state, now);
     }
     return null;
   }

@@ -563,7 +563,8 @@ Split into steps, each planned when the one before it is done:
 | Step | What                                                                                           | State   |
 | ---- | ---------------------------------------------------------------------------------------------- | ------- |
 | 6.1  | [More time](#step-61-more-time-in---setup), and disabling and enabling the rules, in `--setup` | Done    |
-| 6.2  | The parent's app, which offers the same in a window. Probably split further                    | Outline |
+| 6.2  | [What the child sees](#step-62-what-the-child-sees): the time left first, and another icon     | Done    |
+| 6.3  | The parent's app, which offers the same in a window. Probably split further                    | Outline |
 
 `--setup` comes first, as it is small and can be tried on its own, and the parent's app then only needs a window for what already works.
 
@@ -617,6 +618,25 @@ Split into steps, each planned when the one before it is done:
 - Updated: the READMEs, `AGENTS.md`, and the glossary with **Extra time**: time that a parent gives on the PC, in which nothing locks the account until it ends. **Dry run** then also names disabled rules.
 
 **Works when**, in the virtual machine, a locked account can be used again within seconds after a parent has given extra time, it locks when that ends, and after disabling and enabling the rules, the day goes on with the same used time.
+
+### Step 6.2: what the child sees
+
+**Status:** done on 2026-12-31, as a fast path. Not tried by hand yet, see the tests below.
+
+**Goal:** the child sees at once how much time is left and when the PC locks. Everything else is only there for whoever wants to know. Serves must-have 18 of the specification.
+
+It comes from the try of step 6.1: "until 17:31" and "10 minutes left today" in one window looked like a contradiction, as the second is about the daily limit and not about the extra time.
+
+**Decisions**
+
+- **The window** says "35 minutes left", then "This PC locks at 17:31.", and has "Details", which are closed each time it opens. That a parent is needed stays visible, as the child has to do something then.
+- **When no lock comes within a day,** it says until when the PC can be used, or only that it can be used.
+- **The details** name why it locks, and how much is left of the daily limit, extra time and bonus time, each only when there is one. Rejected: until when extra time and bonus time run, as two hours next to each other are confusing. While the rules cannot be read, they also say until when the last known ones apply.
+- **Notifications keep the reason.** Rejected: leaving it out there too.
+- **The icon next to the clock** says "35 minutes left, until 17:31".
+- **The parent's icon replaces the clock** in the tray, in the window, for both programs, and later for the parent's app. It is blue, and orange from the first warning on or when a parent is needed. `icon.svg` moves to `assets/`, with the icon files for Windows made from it. `icon.png` is deleted, as 24 pixels are too few.
+- **Its origin** is named in the README.
+- **Tests:** only automated ones. The parent tries it together with step 6.3.
 
 ## Part 7: Time on the PC and the daily limit
 

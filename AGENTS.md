@@ -46,6 +46,7 @@ Directory.Build.props      Settings of every project: only Playwright's Windows 
 global.json                Selects the test runner that xUnit v3 needs
 src/                       Library and application projects, one directory per project
 tests/                     Test projects, one per tested project (<Project>.Tests)
+assets/                    The icon, and the script that makes its Windows files. Never edit those by hand
 .github/workflows/ci.yml   GitHub Actions CI
 .github/dependabot.yml     Weekly dependency updates
 .vscode/extensions.json    Recommended VSCode extensions: C# Dev Kit, TODO Highlight

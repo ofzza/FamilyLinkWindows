@@ -30,6 +30,7 @@ Before committing or requesting a merge, make sure `dotnet build FamilyLinkWindo
 FamilyLinkWindows.slnx  Solution
 src/                    Library and application projects
 tests/                  Test projects, one per tested project (<Project>.Tests)
+assets/                 The icon of the programs
 ```
 
 Every project lives in its own directory under `src/` or `tests/`, is registered in the solution, and documents itself in its own `README.md`.

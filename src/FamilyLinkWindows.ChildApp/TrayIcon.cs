@@ -1,19 +1,16 @@
 using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using FamilyLinkWindows.Messages;
 
 namespace FamilyLinkWindows.ChildApp;
 
-/// <summary>A clock next to the one of Windows. It turns orange from the first warning on, and when a parent is needed.</summary>
+/// <summary>The icon next to the clock of Windows. It turns orange from the first warning on, and when a parent is needed.</summary>
 internal sealed class TrayIcon : IDisposable
 {
-  private const int Size = 32;
   private const int LongestText = 127;
 
-  private readonly Icon _normal = Draw(Color.FromArgb(0, 120, 212));
-  private readonly Icon _attention = Draw(Color.FromArgb(202, 80, 16));
+  private readonly Icon _normal = Load("icon.ico");
+  private readonly Icon _attention = Load("icon-attention.ico");
   private readonly NotifyIcon _icon;
 
   public event Action? Clicked;
@@ -45,27 +42,14 @@ internal sealed class TrayIcon : IDisposable
     _icon.Visible = false;
     _icon.ContextMenuStrip?.Dispose();
     _icon.Dispose();
-    foreach (var icon in new[] { _normal, _attention })
-    {
-      DestroyIcon(icon.Handle);
-      icon.Dispose();
-    }
+    _normal.Dispose();
+    _attention.Dispose();
   }
 
-  private static Icon Draw(Color colour)
+  /// <summary>In the size that Windows shows next to the clock, which depends on the screen.</summary>
+  private static Icon Load(string name)
   {
-    using var image = new Bitmap(Size, Size);
-    using (var graphics = Graphics.FromImage(image))
-    using (var face = new SolidBrush(colour))
-    using (var hands = new Pen(Color.White, 3) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-    {
-      graphics.SmoothingMode = SmoothingMode.AntiAlias;
-      graphics.FillEllipse(face, 1, 1, Size - 2, Size - 2);
-      graphics.DrawLines(hands, [new Point(16, 8), new Point(16, 17), new Point(22, 20)]);
-    }
-    return Icon.FromHandle(image.GetHicon());
+    using var file = typeof(TrayIcon).Assembly.GetManifestResourceStream(name)!;
+    return new(file, SystemInformation.SmallIconSize);
   }
-
-  [DllImport("user32.dll")]
-  private static extern bool DestroyIcon(IntPtr icon);
 }
