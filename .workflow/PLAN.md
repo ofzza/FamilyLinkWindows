@@ -916,7 +916,7 @@ Until step 7.2, all time counts while the session is unlocked and in use.
 
 ### Step 9.2: the release workflow
 
-**Status:** approved on 2026-12-31.
+**Status:** built on 2026-12-31. The first release shows whether the workflow works.
 
 **How a release is made**
 
@@ -940,7 +940,7 @@ Until step 7.2, all time counts while the session is unlocked and in use.
 - **The zip** is made by `installer/build.ps1` from the same folder as the installer, as `FamilyLinkWindows-<version>-win-x64.zip`.
 - **Only the last job may write** to the repository, with the token that GitHub gives to each run. There are no secrets.
 - **The text of a release** is its section of the changelog, and then which file is for whom, how to get past the warning about the unknown publisher, and that the zip needs .NET. A script makes it, so that it can be tried without a release.
-- **Licences:** the program brings its own licence, and a list of the parts from others with theirs. All packages are MIT. Playwright and Node.js have their own files with them already. A test compares the list with the packages, so that a new one cannot be forgotten.
+- **Licences:** the program brings its own licence, and a list of the parts from others with theirs. All packages are MIT, except for two files of the Windows SDK in the apps, which Microsoft allows passing on as a part of a program. Playwright and Node.js have their own files with them already. A test compares the list with the packages, so that a new one cannot be forgotten.
 - **When something fails,** there is no release. As long as nothing is published, the same version can be tagged again. A published version never changes.
 
 **Limits**

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.IO.Compression;
 using System.Runtime.Versioning;
 using FamilyLink.Core;
 using FamilyLink.Reader;
@@ -252,6 +253,25 @@ public sealed class RealInstallationTests
     finally
     {
       await ProgramTests.Run("--uninstall", "--purge");
+    }
+  }
+
+  /// <summary>It has the same files as the installer, so this only looks whether they arrive, and changes nothing.</summary>
+  [Fact(Skip = "Only on GitHub.", SkipUnless = nameof(Enabled))]
+  public async Task TheZip_HasTheWholeProgram()
+  {
+    var made = Path.GetDirectoryName(Environment.GetEnvironmentVariable("FAMILYLINKWINDOWS_INSTALLER_FILE")!)!;
+    var folder = Directory.CreateTempSubdirectory("FamilyLinkWindowsTests-");
+    try
+    {
+      await ZipFile.ExtractToDirectoryAsync(Path.Combine(made, $"FamilyLinkWindows-{InstallerEntry.Version}-win-x64.zip"), folder.FullName, TestContext.Current.CancellationToken);
+      Assert.Contains("FamilyLinkWindows.decider", await RunWindows(Path.Combine(folder.FullName, "FamilyLinkWindows.exe"), "--status"), StringComparison.Ordinal);
+      string[] others = [Path.Combine(ChildAppNames.Folder, ChildAppNames.FileName), Path.Combine(ParentAppNames.Folder, ParentAppNames.FileName), @".playwright\node\win32_x64\node.exe", "LICENSE.txt", "THIRD-PARTY-NOTICES.txt"];
+      Assert.All(others, f => Assert.True(File.Exists(Path.Combine(folder.FullName, f)), f));
+    }
+    finally
+    {
+      folder.Delete(recursive: true);
     }
   }
 

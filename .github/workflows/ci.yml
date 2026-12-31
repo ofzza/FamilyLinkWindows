@@ -5,6 +5,8 @@ on:
     branches: [master, develop]
   push:
     branches: [master, develop]
+  # release.yml runs the same tests for a tag
+  workflow_call:
 
 permissions:
   contents: read
@@ -34,11 +36,12 @@ jobs:
         with:
           path: FamilyLinkWindows
 
-      # Referenced by its path next to this repository, until it is published as a package
+      # Referenced by its path next to this repository, until it is published as a package. A fixed commit, so that a tag
+      # always gives the same program. Change it by hand when this project needs something newer from there.
       - uses: actions/checkout@v7
         with:
           repository: ofzza/DotNetSelfManagedService
-          ref: develop
+          ref: ee093b81a926ecb414a1bf887af9e9dd5a22a051
           path: DotNetSelfManagedService
 
       - uses: actions/setup-dotnet@v6
@@ -59,3 +62,16 @@ jobs:
           "FAMILYLINKWINDOWS_INSTALLER_FILE=$((Get-ChildItem installer/out/*-installer.exe).FullName)" >> $env:GITHUB_ENV
 
       - run: dotnet test --solution FamilyLinkWindows.slnx -c Release --no-build
+
+      # After the tests, so that what is released is what they have installed
+      - name: Keep the installer and the zip for the release
+        if: runner.os == 'Windows' && github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: |
+            FamilyLinkWindows/installer/out/*-installer.exe
+            FamilyLinkWindows/installer/out/*-win-x64.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

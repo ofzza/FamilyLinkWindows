@@ -22,6 +22,16 @@ Small changes are committed directly to the branch you are working on, usually `
 
 Before committing or requesting a merge, make sure `dotnet build FamilyLinkWindows.slnx` and `dotnet test --solution FamilyLinkWindows.slnx` pass locally, and that `README.md`, `CONTRIBUTE.md`, `AGENTS.md` and the affected projects' READMEs reflect the change.
 
+## Making a release
+
+1. Set the version in `Directory.Build.props`, and add a section for it to `CHANGELOG.md`, written for parents. Commit that to `develop`, and push it.
+2. From 1.0 on, merge `develop` into `master`. Everything before is a pre-release from `develop`.
+3. Tag that commit as `v<version>`, and push the tag: `git tag v0.1.0`, then `git push origin v0.1.0`.
+4. GitHub runs all tests, and makes a draft of the release with the installer, the zip and the text. `bash .github/release-text.sh v0.1.0` shows that text before.
+5. Try the installer of the draft, which only those see who can write to the repository. Then publish it on GitHub.
+
+**A published release can never be changed**, neither its files nor its tag, so a mistake needs a new version. Before that, delete the draft and the tag, and start again.
+
 ## Architecture and glossary
 
 ### Project structure
@@ -31,7 +41,7 @@ FamilyLinkWindows.slnx  Solution
 src/                    Library and application projects
 tests/                  Test projects, one per tested project (<Project>.Tests)
 assets/                 The icon of the programs
-installer/              The installer, and the script that makes it
+installer/              The installer, and the script that makes it and the zip
 ```
 
 Every project lives in its own directory under `src/` or `tests/`, is registered in the solution, and documents itself in its own `README.md`.

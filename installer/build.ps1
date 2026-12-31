@@ -1,5 +1,5 @@
-# Makes the installer, on Windows. Needs the .NET SDK, and the internet for the first time.
-#   .\build.ps1            makes out\FamilyLinkWindows-<version>-installer.exe
+# Makes the installer, and a zip with the same program, on Windows. Needs the .NET SDK, and the internet for the first time.
+#   .\build.ps1    makes out\FamilyLinkWindows-<version>-installer.exe and out\FamilyLinkWindows-<version>-win-x64.zip
 # Nothing is installed: Inno Setup is unpacked into .tools\, and git ignores both folders.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue' # Downloads take many times longer otherwise.
@@ -50,6 +50,10 @@ try {
   $env:TEMP = $env:TMP = $ownTemp
   & $compiler /Q "/DVersion=$version" "/DProgram=$program" "/DSize=$size" "/O$out" (Join-Path $PSScriptRoot 'FamilyLinkWindows.iss')
   if ($LASTEXITCODE -ne 0) { throw 'The installer could not be made.' }
-  Get-ChildItem $out -Filter '*-installer.exe' | ForEach-Object { "$($_.FullName) ($([math]::Round($_.Length / 1MB)) MB)" }
+  # Without this switch, the PowerShell of Windows writes names with backslashes, which not every program can unpack.
+  [AppContext]::SetSwitch('Switch.System.IO.Compression.ZipFile.UseBackslash', $false)
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  [IO.Compression.ZipFile]::CreateFromDirectory($program, (Join-Path $out "FamilyLinkWindows-$version-win-x64.zip"))
+  Get-ChildItem $out -File | ForEach-Object { "$($_.FullName) ($([math]::Round($_.Length / 1MB)) MB)" }
 }
 finally { $env:TEMP, $env:TMP = $temp }

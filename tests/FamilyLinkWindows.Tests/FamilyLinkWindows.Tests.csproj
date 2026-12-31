@@ -29,6 +29,8 @@
   <ItemGroup>
     <!-- To compare its names with those of the program -->
     <None Include="..\..\installer\FamilyLinkWindows.iss" CopyToOutputDirectory="PreserveNewest" />
+    <!-- To check that a release can be made -->
+    <None Include="..\..\CHANGELOG.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

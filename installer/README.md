@@ -3,10 +3,10 @@
 A program with windows that installs, updates and removes [FamilyLinkWindows](../src/FamilyLinkWindows/README.md) without a terminal. It is made with [Inno Setup](https://jrsoftware.org/isinfo.php), and only runs `--install` and `--uninstall` of the program, so there is one way to install.
 
 ```powershell
-.\build.ps1    # makes out\FamilyLinkWindows-<version>-installer.exe
+.\build.ps1    # makes out\FamilyLinkWindows-<version>-installer.exe, and -win-x64.zip
 ```
 
-That works on Windows with the .NET SDK, and needs the internet for the first time. The script publishes the program for 64-bit Windows, and makes the installer with it. It gets the official Inno Setup from GitHub, checks it against a fixed checksum, and unpacks it into `.tools/`. Nothing is installed for that. The version comes from `Directory.Build.props`.
+That works on Windows with the .NET SDK, and needs the internet for the first time. The script publishes the program for 64-bit Windows, and makes the installer and a zip from the same files. It gets the official Inno Setup from GitHub, checks it against a fixed checksum, and unpacks it into `.tools/`. Nothing is installed for that. The version comes from `Directory.Build.props`.
 
 ## What it does
 
@@ -22,9 +22,9 @@ That works on Windows with the .NET SDK, and needs the internet for the first ti
 
 An older installer replaces a newer version without a question, as `--install` does. The older one may then refuse the settings.
 
-| File                    |                                                             |
-| ----------------------- | ----------------------------------------------------------- |
-| `build.ps1`             | Gets Inno Setup, publishes the program, makes the installer |
-| `FamilyLinkWindows.iss` | The installer: its texts, and what it does                  |
+| File                    |                                                                         |
+| ----------------------- | ----------------------------------------------------------------------- |
+| `build.ps1`             | Gets Inno Setup, publishes the program, makes the installer and the zip |
+| `FamilyLinkWindows.iss` | The installer: its texts, and what it does                              |
 
-Its test is `TheInstaller_InstallsUpdatesAndRemovesIt` in [`FamilyLinkWindows.Tests`](../tests/FamilyLinkWindows.Tests/README.md), which only runs on GitHub.
+Its test is `TheInstaller_InstallsUpdatesAndRemovesIt` in [`FamilyLinkWindows.Tests`](../tests/FamilyLinkWindows.Tests/README.md), which only runs on GitHub. [Making a release](../CONTRIBUTE.md#making-a-release) says how both files get there.

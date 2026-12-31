@@ -20,6 +20,12 @@
     <ProjectReference Include="..\FamilyLinkWindows.Management\FamilyLinkWindows.Management.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Whoever gets the program also has to get these. Windows opens a .txt with a click, but not a .md -->
+    <None Include="..\..\LICENSE.md" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- The apps of the child and of the parent are programs of their own, each with its own list of libraries, so they go
        into folders of their own. A normal reference is not possible, as they need Windows and this project does not. Their
        files are only known once they are built, so they are added right before the files to copy are collected. From there,
