@@ -921,15 +921,14 @@ Until step 7.2, all time counts while the session is unlocked and in use.
 **How a release is made**
 
 1. A commit on `develop` sets the version in `Directory.Build.props`, and adds a section for it to `CHANGELOG.md`.
-2. The tag `v<version>` is pushed.
+2. `master` moves to that commit, and the tag `v<version>` is set there and pushed.
 3. GitHub checks that the tag, the version and the section agree. It runs all tests on both systems, and makes a draft of the release with both files and the text.
 4. The parent tries the installer of the draft in the virtual machine, and publishes it on GitHub.
 
 **Agreed** on 2026-12-31: "(a) for all"
 
 - **A draft first,** which only somebody who can write to the repository sees. Rejected: publishing at once, as the first person to try the file would be a stranger.
-- **From `develop`, marked as a pre-release, until 1.0.** Everything that begins with `0.` is one. From 1.0 on, `develop` is merged into `master` first, as `WORKFLOW.custom.md` says. Rejected: merging for each release, as `master` only holds stable ones.
-- **GitHub shows `develop` until 1.0,** as `master` only has the first commit. The parent changes that setting.
+- **From `master`, also before 1.0,** and marked as a pre-release then. Changed on 2026-12-31, before the first release: "Can ee merge to master, push and do a v0.1.0 prerelease from master?" and "Every release". Visitors of the project see `master`, so they get the README of the latest release. Dropped with that: releases from `develop` until 1.0, and showing `develop` on GitHub.
 - **A fixed commit of `DotNetSelfManagedService`,** for tests and releases. Rejected: its newest one, as the same tag could give different results later.
 - **Published releases are immutable,** a setting that the parent has switched on. The files and the tag of a published version can never be changed, which matters as nothing is signed.
 - **`CHANGELOG.md`,** with a short section for each version, written for parents. Rejected: the list that GitHub makes, as that comes from pull requests.
@@ -953,7 +952,7 @@ Until step 7.2, all time counts while the session is unlocked and in use.
 - The workflow itself, as only a tag starts it. The first draft shows it, and nobody else sees that.
 - What Edge and Windows say about the downloaded file. So far, it was only copied into the virtual machine.
 
-**Order of work:** the licences. The zip. The fixed commit, and `ci.yml` for both uses. The release workflow with its text. The changelog and the documentation. Then a checkpoint with a commit and a push. After that, each with its own yes: the branch that GitHub shows, the tag `v0.1.0`, and publishing the draft.
+**Order of work:** the licences. The zip. The fixed commit, and `ci.yml` for both uses. The release workflow with its text. The changelog and the documentation. Then a checkpoint with a commit and a push. After that, each with its own yes: moving `master` with the tag `v0.1.0`, and publishing the draft.
 
 **Tests and documentation**
 

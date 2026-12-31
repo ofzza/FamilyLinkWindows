@@ -16,7 +16,7 @@ For work-flow and general etiquette when contributing, please see:
 This repository uses two long-lived branches:
 
 - `develop` - the work-in-progress trunk.
-- `master` - always contains the latest stable released version. It is never committed to directly, and only ever gets merged into from `develop`, when a stable version is released.
+- `master` - always contains the latest released version, also when that is a pre-release. It is never committed to directly, and only ever gets merged into from `develop`, when a version is released.
 
 Small changes are committed directly to the branch you are working on, usually `develop`. Larger work, or any work you want reviewed, goes in its own feature branch, created from `develop` and named after the work (see [Git Source-Control Work-Flow](https://github.com/ofzza/onboarding/blob/master/CONTRIBUTING/git.md) for branch naming conventions). Once it is pushed, request a merge into `develop` with a pull request. Ideally, accompany such work with its own issue.
 
@@ -25,8 +25,8 @@ Before committing or requesting a merge, make sure `dotnet build FamilyLinkWindo
 ## Making a release
 
 1. Set the version in `Directory.Build.props`, and add a section for it to `CHANGELOG.md`, written for parents. Commit that to `develop`, and push it.
-2. From 1.0 on, merge `develop` into `master`. Everything before is a pre-release from `develop`.
-3. Tag that commit as `v<version>`, and push the tag: `git tag v0.1.0`, then `git push origin v0.1.0`.
+2. When the tests on GitHub have passed, move `master` to that commit: `git push origin develop:master`.
+3. Tag the same commit as `v<version>`, and push the tag: `git tag v0.1.0 origin/master`, then `git push origin v0.1.0`. Every version before 1.0 becomes a pre-release.
 4. GitHub runs all tests, and makes a draft of the release with the installer, the zip and the text. `bash .github/release-text.sh v0.1.0` shows that text before.
 5. Try the installer of the draft, which only those see who can write to the repository. Then publish it on GitHub.
 

@@ -8,7 +8,7 @@ This project's additions to and changes of the workflow in `WORKFLOW.md`, which 
 - **Never commit to `master`, or onto a detached HEAD.** If the current branch is `master` (or there is none), stop and ask the user where the work should go: normally `develop` or a new feature branch.
 - **Propose a feature branch when a change warrants one.** If a change you are asked to commit to the current branch is large enough to deserve its own branch and pull request, say so and let the user decide. Do not branch on your own.
 - **Feature branches** are created from `develop` and named after the work, e.g. `feature/<short-topic>` or `fix/<short-topic>`. When work on a feature branch is committed and pushed, also propose opening a pull request into `develop`.
-- **`develop` is the work-in-progress trunk.** **`master` holds only the latest stable release.** It is only updated by merging `develop` into it when a stable version is released.
+- **`develop` is the work-in-progress trunk.** **`master` holds only the latest release**, also when that is a pre-release. It is only updated by merging `develop` into it when a version is released, and the tag of the version is set there.
 
 ## Commits
 
