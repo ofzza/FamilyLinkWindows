@@ -1,6 +1,6 @@
 # Specification
 
-**Status:** approved on 2026-12-25. Must-have 3 revised and approved on 2026-12-26. Must-have 17 revised and approved on 2026-12-27. Must-have 17 revised again and approved on 2026-12-27. Must-have 21 revised and approved on 2026-12-27. Must-haves 9 and 22 revised and approved on 2026-12-28. Must-have 3 revised again and approved on 2026-12-28. Must-haves 19, 20 and 22 revised, and 23 added, and approved on 2026-12-31. Must-have 10 revised and approved on 2026-12-31.
+**Status:** approved on 2026-12-25. Must-have 3 revised and approved on 2026-12-26. Must-have 17 revised and approved on 2026-12-27. Must-have 17 revised again and approved on 2026-12-27. Must-have 21 revised and approved on 2026-12-27. Must-haves 9 and 22 revised and approved on 2026-12-28. Must-have 3 revised again and approved on 2026-12-28. Must-haves 19, 20 and 22 revised, and 23 added, and approved on 2026-12-31. Must-have 10 revised and approved on 2026-12-31. Must-haves 24 and 25 added and approved on 2026-12-31.
 
 ## Idea
 
@@ -33,10 +33,12 @@ A Windows application that applies a child's Google Family Link screen-time rule
     - **needs a parent:** the sign-in has expired, or Family Link answers but the rules cannot be read.
 22. **Extending the grace period.** A parent can extend it by as much time as they choose, in minutes or hours, as often as needed, in `--setup` or in the parent's app.
 23. **Disabling and enabling the rules.** A parent can disable the screen time rules for one Windows account, and enable them again, with one choice in `--setup` or in the parent's app. While they are disabled, nothing locks that account, not even a parent's lock in Family Link. The account stays set up, and nothing has to be entered again. It is called disabling and enabling, as locking and unlocking is what Family Link does.
+24. **Installer.** A program with windows installs, updates and removes the application without a terminal. It does the same as `--install` and `--uninstall`, and gets what is missing on the PC, such as .NET. Windows lists the application under "Installed apps".
+25. **Releases on GitHub.** Each release has the installer, and the program for 64-bit Windows as a zip. GitHub makes both from the released source, and only when all tests pass.
 
 ## Size
 
-Built for one family's own PCs first, with simple setup from the command line and a settings screen. It may be public, without a promise of support, and can grow later.
+Built for one family's own PCs first, with an installer, a settings screen and the command line. It may be public, without a promise of support, and can grow later.
 
 ## Later
 
