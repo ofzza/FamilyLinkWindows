@@ -856,10 +856,10 @@ Until step 7.2, all time counts while the session is unlocked and in use.
 
 **Goal:** somebody downloads one file from GitHub and installs the application without a terminal. Serves must-haves 24 and 25 of the specification.
 
-| Step | What                                                                                                 | State   |
-| ---- | ---------------------------------------------------------------------------------------------------- | ------- |
-| 9.1  | [The installer](#step-91-the-installer), which runs `--install`                                      | Done    |
-| 9.2  | The release workflow: a tag runs all tests, and makes a release with the installer and a zip for x64 | Current |
+| Step | What                                                                                                                                  | State   |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| 9.1  | [The installer](#step-91-the-installer), which runs `--install`                                                                       | Done    |
+| 9.2  | [The release workflow](#step-92-the-release-workflow): a tag runs all tests, and makes a release with the installer and a zip for x64 | Current |
 
 **Agreed** on 2026-12-31: "I like (a) for all questions."
 
@@ -913,6 +913,57 @@ Until step 7.2, all time counts while the session is unlocked and in use.
 - Updated: `README.md` with installing and removing, the README of the program, a new one in `installer/`, `CONTRIBUTE.md` with the glossary, `AGENTS.md`, and the CI workflow.
 
 **Works when**, in the virtual machine without .NET, a parent gets from the downloaded file to the Google sign-in without a terminal, and later removes everything under "Installed apps".
+
+### Step 9.2: the release workflow
+
+**Status:** approved on 2026-12-31.
+
+**How a release is made**
+
+1. A commit on `develop` sets the version in `Directory.Build.props`, and adds a section for it to `CHANGELOG.md`.
+2. The tag `v<version>` is pushed.
+3. GitHub checks that the tag, the version and the section agree. It runs all tests on both systems, and makes a draft of the release with both files and the text.
+4. The parent tries the installer of the draft in the virtual machine, and publishes it on GitHub.
+
+**Agreed** on 2026-12-31: "(a) for all"
+
+- **A draft first,** which only somebody who can write to the repository sees. Rejected: publishing at once, as the first person to try the file would be a stranger.
+- **From `develop`, marked as a pre-release, until 1.0.** Everything that begins with `0.` is one. From 1.0 on, `develop` is merged into `master` first, as `WORKFLOW.custom.md` says. Rejected: merging for each release, as `master` only holds stable ones.
+- **GitHub shows `develop` until 1.0,** as `master` only has the first commit. The parent changes that setting.
+- **A fixed commit of `DotNetSelfManagedService`,** for tests and releases. Rejected: its newest one, as the same tag could give different results later.
+- **Published releases are immutable,** a setting that the parent has switched on. The files and the tag of a published version can never be changed, which matters as nothing is signed.
+- **`CHANGELOG.md`,** with a short section for each version, written for parents. Rejected: the list that GitHub makes, as that comes from pull requests.
+
+**Decisions**
+
+- **The tests are not written down twice.** `release.yml` calls `ci.yml`, which uses the same commit then. The fixed commit of the library is only there too. For a tag, `ci.yml` also keeps the installer and the zip for the release, so the installer that is released is the file that the tests have installed.
+- **The zip** is made by `installer/build.ps1` from the same folder as the installer, as `FamilyLinkWindows-<version>-win-x64.zip`.
+- **Only the last job may write** to the repository, with the token that GitHub gives to each run. There are no secrets.
+- **The text of a release** is its section of the changelog, and then which file is for whom, how to get past the warning about the unknown publisher, and that the zip needs .NET. A script makes it, so that it can be tried without a release.
+- **Licences:** the program brings its own licence, and a list of the parts from others with theirs. All packages are MIT. Playwright and Node.js have their own files with them already. A test compares the list with the packages, so that a new one cannot be forgotten.
+- **When something fails,** there is no release. As long as nothing is published, the same version can be tagged again. A published version never changes.
+
+**Limits**
+
+- Windows warns about the unknown publisher, and may also do so when the file is downloaded.
+- The fixed commit is changed by hand, as Dependabot does not see it. Whoever builds on their own PC uses what is checked out there.
+
+**Not proven yet**
+
+- The workflow itself, as only a tag starts it. The first draft shows it, and nobody else sees that.
+- What Edge and Windows say about the downloaded file. So far, it was only copied into the virtual machine.
+
+**Order of work:** the licences. The zip. The fixed commit, and `ci.yml` for both uses. The release workflow with its text. The changelog and the documentation. Then a checkpoint with a commit and a push. After that, each with its own yes: the branch that GitHub shows, the tag `v0.1.0`, and publishing the draft.
+
+**Tests and documentation**
+
+- Everywhere: the changelog has a section for the version, and the list of licences has every package.
+- On GitHub: the program from the unpacked zip answers `--status`.
+- On this PC: the text of the release, for a right and a wrong tag.
+- By hand in the virtual machine: the installer from the draft. After publishing, the same as a download in Edge, to see the warnings.
+- Updated: `README.md` with where to download it and the warnings, `CONTRIBUTE.md` with how to make a release, `installer/README.md`, and `AGENTS.md`.
+
+**Works when** somebody opens the page of the project on GitHub, finds the installer, and gets it running in the virtual machine with nothing but the README.
 
 ## Known open issues
 
