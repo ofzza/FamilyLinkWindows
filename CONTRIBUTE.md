@@ -52,7 +52,7 @@ Terms used across code, comments and documentation. Use them as defined here. A 
 
 | Term            | Meaning                                                                                                                               |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Assignment      | A Windows account, with the child and the followed device it belongs to                                                               |
+| Assignment      | A child's Windows account with the source of each of its rules, and the child and device that it follows, if any                      |
 | Child's app     | The program in the child's session that shows the time left and warns before a lock                                                   |
 | Decider         | The service that decides what the PC does, with full rights                                                                           |
 | Dry run         | Running by hand, or with the rules disabled: nothing is locked, and it only shows what would happen                                   |
@@ -63,6 +63,7 @@ Terms used across code, comments and documentation. Use them as defined here. A 
 | Lock            | Keeping a Windows account out of its session, by disconnecting it whenever it is in use                                               |
 | Parent's app    | The program in a parent's session that shows the state next to the clock, and changes everything after Windows has asked for approval |
 | Reader          | The service that reads Family Link through the browser, with few rights                                                               |
+| Source          | Where a rule comes from: the PC or Family Link                                                                                        |
 | Used time       | How long an account was in use since the day of the limit began                                                                       |
 
 <!-- <@ofzza/repo-skill:contribute> Managed by the repo skill: this tag marks where its Workflow section starts. -->
