@@ -1038,25 +1038,52 @@ The first public version comes after this part. It is a new version, as `v0.1.0`
 
 ### Step 10.2: the week in the parent's app
 
-**Status:** outlined. Details can still change after step 10.1.
+**Status:** approved on 2027-01-01.
 
-**Goal:** a parent does all of this in the window, without reading a manual.
+**Goal:** a parent does everything of step 10.1 in the window, without reading a manual and without a Google account. Serves must-haves 4, 5, 19, 26 and 27 of the specification.
 
-**Decisions**
+**Agreed** on 2027-01-01: "I approve of all recomendations"
 
-- **Each account** has a section for bedtime, school time and the daily limit, with the choice "Off", "On this PC" or "From Family Link". The last one is only there when the account follows a device.
-- **The week** is a table with one row for each weekday, and a button that copies one day to all others. Hours from Family Link are shown in the same table, but cannot be changed there.
-- **"Lock now" and "Unlock"** are next to extra time.
-- **Adding an account** only needs the Windows account, and the time zone the first time.
-- **The page "Google" becomes "Family Link".** It says what signing in is good for, and has the button that ends its use. Without a sign-in, nothing anywhere else mentions a problem with Family Link.
-- **The questions** about using everything from Family Link, and about which hours to keep, are the same as in `--setup`.
+- **Each rule is one line in the card of the account,** such as "Bedtime: mon-fri 21:00-07:00, on this PC", and opens when it is clicked. Rejected: all tables always open, as two children would have six of them, and a page for each child, as it is one more level.
+- **"Save" and "Cancel" for each rule.** Rejected: saving each field at once, as a week that is only half changed could lock the child.
+- **A time is chosen from a list in steps of half an hour, or typed.** Rejected: only typing, as one has to know the form, and only the list, as 20:45 would be impossible.
+- **Copying a day** offers "Monday to Friday", "Saturday and Sunday" and "Every day". Rejected: always every day, as the weekend usually differs.
+- **A note in the card** says that the rules are set but disabled, with the button that enables them. Rejected: a question after saving, as it comes before the other rules are set, and nothing new, as a parent could believe that the bedtime works.
+
+**The card of an account**
+
+- **The three rules** each have the choice "Off", "On this PC" or "From Family Link". The last one is only there when the account follows a device. Below it is a table with one row for each weekday: a checkbox, from and until, or the amount of time for the daily limit, and the button that copies the day.
+- **A day without its checkbox** has no bedtime, school time or limit. A limit of 0 minutes is possible, and means no time at all.
+- **"Off"** keeps the hours, and shows them without letting anybody change them. So does "From Family Link", with the hours from there, or with a text that they are off there or were not read yet.
+- **From Family Link to the PC,** the table begins with what Family Link said last. When other hours were entered on the PC before, a question asks which ones to keep, with both in words.
+- **Saving** checks the week first and names the day on which something is wrong. When it would lock the child right now, it asks once. Nothing is saved without a yes.
+- **What is not saved yet stays** while the page refreshes itself, and when something else is changed. When `--setup` or another parent has changed the same rule meanwhile, the one that is saved last counts. Everything else of them stays.
+- **"Lock now" and "Unlock"** are next to extra time, without a question, as each undoes the other. Only what helps is offered, and only while the rules are enabled. Nobody can lock the account that they are using themselves.
+- **Family Link** has its own fold: the child and the device, whether locks, unlocks and bonus time from there count, and the end of following it. It is not there while Family Link is not used. Removing the account moves out of it, to the end of the card.
+
+**Everything else**
+
+- **Adding an account** needs the Windows account, and the time zone the first time. Its card then opens with nothing set. Following a device comes afterwards, in the card.
+- **The page "Google" becomes "Family Link".** Before a sign-in, it says what signing in is good for and that nothing is missing without it. Afterwards, it says how reading goes, and has the browser, another sign-in, and the button that ends its use. That one says first what happens, and asks for each rule with other hours, as `--setup` does.
+- **After the first sign-in,** the page leads to the accounts, as signing in alone changes no rule.
+- **The page "Settings"** gets the hour at which a day begins. What is only about reading Family Link is hidden while it is not used.
+- **The first window** no longer asks for a sign-in when no account is set up, and has no line about reading while Family Link is not used.
+- **What the window decides** goes into `ParentControl`, and is tested there without Windows. That includes the table of a week as plain data: reading it, checking it, and copying a day. `--setup` keeps its own questions, and both use `RuleChanges`.
+- **No new packages,** and nothing changes in the settings, the decider or the reader.
+
+**Limits**
+
+- One bedtime and one school time for each weekday, as agreed for part 10.
+- Hours are written with 24 hours, as everywhere in the program.
+
+**Order of work,** with one checkpoint at the end: what the window decides, with its tests. The rules in the card. Locking, Family Link and adding in the card. The other pages and the first window. The pictures. The documentation.
 
 **Tests and documentation**
 
-- Without Windows: every change with what it refuses, as in step 6.3.
-- On Windows: pictures of every window in both themes, for the parent to look at before the try by hand.
+- Without Windows: every change with what it refuses, as in step 6.3, also with settings that somebody else has changed meanwhile. A week to a table and back, also with hours from Family Link that fit no step of the list. Copying a day. When saving asks. Locking and unlocking, and that one's own account is refused. Adding without Google. Ending Family Link for one account and for all. That no text mentions Family Link where it is not used.
+- On Windows: that every page can be created in both themes, with a family without Family Link, one with everything from there, and one with both. Pictures of all of them, for the parent to look at before the try by hand.
 - By hand in the virtual machine, for both steps: a new installation without Google, each rule with its lock, locking and unlocking, `--setup`, then signing in, following a device with everything and with single rules, being offline, and ending the use of Family Link.
-- Updated: the READMEs, with a description for parents who do not use Family Link.
+- Updated: the READMEs, with a description for parents who do not use Family Link, and `AGENTS.md` where it names the page or the window.
 
 **Works when**, in the virtual machine, a parent installs the program and sets a bedtime without a Google account, and the PC locks at that time.
 
