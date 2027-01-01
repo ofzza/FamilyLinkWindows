@@ -20,7 +20,8 @@ Each part tests an assumption or gives something usable, and the riskiest assump
 | 6   | [Parent's app](#part-6-parents-app): more time in `--setup` first, then state, settings, Google sign-in and more time in a window                               | Settings without editing files                                               | Done    |
 | 7   | [Time on the PC and the daily limit](#part-7-time-on-the-pc-and-the-daily-limit)                                                                                | The daily limit works                                                        | Done    |
 | 8   | [Ask a parent](#part-8-ask-a-parent), with a PIN                                                                                                                | A parent can grant time and extend the grace period from the child's session | Dropped |
-| 9   | [Releases](#part-9-releases): an installer with windows, and a workflow that makes it and the program for x64                                                   | Others can get and install it without a terminal                             | Current |
+| 9   | [Releases](#part-9-releases): an installer with windows, and a workflow that makes it and the program for x64                                                   | Others can get and install it without a terminal                             | Built   |
+| 10  | [Rules on the PC](#part-10-rules-on-the-pc), with Family Link as an option                                                                                      | The application works without a Google account                               | Current |
 
 Until part 6, settings are in a file, and the Google sign-in is started from the command line. Locking is off until a parent switches it on for an account.
 
@@ -916,7 +917,7 @@ Until step 7.2, all time counts while the session is unlocked and in use.
 
 ### Step 9.2: the release workflow
 
-**Status:** built on 2026-12-31. The first release shows whether the workflow works.
+**Status:** built on 2026-12-31. The workflow has made a draft of `v0.1.0`, which stays hidden. The first public version comes after part 10.
 
 **How a release is made**
 
@@ -963,6 +964,91 @@ Until step 7.2, all time counts while the session is unlocked and in use.
 - Updated: `README.md` with where to download it and the warnings, `CONTRIBUTE.md` with how to make a release, `installer/README.md`, and `AGENTS.md`.
 
 **Works when** somebody opens the page of the project on GitHub, finds the installer, and gets it running in the virtual machine with nothing but the README.
+
+## Part 10: Rules on the PC
+
+**Status:** chosen on 2027-01-01: "I see the application we've build being completely usable without FamilyLink, so if a user doesn't want remove control/monitofing via FamilyLink, why not allow still using the allication directly".
+
+**Goal:** a parent sets bedtime, school time, the daily limit and locks on the PC, without a Google account. With a sign-in and a followed device, each of them can come from Family Link instead. Serves must-haves 2, 4, 5, 6, 8, 12, 21, 23, 26 and 27 of the specification.
+
+| Step | What                                                                                                        | State |
+| ---- | ----------------------------------------------------------------------------------------------------------- | ----- |
+| 10.1 | [The rules and `--setup`](#step-101-the-rules-and---setup): where each rule comes from, and locking now     | Next  |
+| 10.2 | [The week in the parent's app](#step-102-the-week-in-the-parents-app), and adding an account without Google | Open  |
+
+The first public version comes after this part. It is a new version, as `v0.1.0` stays a hidden draft.
+
+**Agreed** on 2027-01-01: "Agreed with all recommendations, proceed"
+
+- **One bedtime and one school time for each weekday,** as in Family Link. Rejected: several a day.
+- **A new day begins at 06:00** for a daily limit that is set on the PC, and a parent can change that. Rejected: midnight, as a child who is still up would get a new limit then.
+- **Back from Family Link to the PC,** the hours of Family Link are the start. When other hours were entered on the PC before, the application asks which ones to keep. Rejected: always those of Family Link, as what a parent has typed would be gone without a word.
+- **One button ends the use of Family Link:** it deletes the Google sign-in, and every rule moves to the PC with its last hours. Rejected: moving each rule by hand first.
+- **A week is one line in `--setup`,** such as `mon-fri 21:00-07:00, sat-sun 22:30-08:00`. Rejected: seven questions.
+- **One try in the virtual machine,** after both steps. Rejected: one after each, as everything would have to be set up twice.
+
+### Step 10.1: the rules and `--setup`
+
+**Status:** approved on 2027-01-01, and being built.
+
+**Goal:** the decider applies rules that come from the PC, from Family Link, or partly from both, and `--setup` can change everything about them.
+
+**Decisions**
+
+- **The settings:** in an assignment, `follows` holds the child and the device, and can be empty. `bedtime`, `schoolTime` and `dailyLimit` each have a `source` (`off`, `pc` or `familyLink`) and the values of the PC, which stay when the source changes. `familyLinkActions` says whether the locks, unlocks and bonus time of Family Link count. `parentAction` is the last lock or unlock on the PC. For the whole PC, there are `useFamilyLink` and `dayBegins`. These take the place of `enforce`, `child` and `followedDevice`. Rejected: keeping the switches of `enforce` next to a source, as two settings could then contradict each other.
+- **A new account** has the PC as the source of everything, and no hours, so nothing is restricted.
+- **Putting the rules together** happens in one place, which makes one `ScreenTimeRules` out of the sources. The policy, locking, the used time, extra time and the child's app stay as they are. The hour at which the day begins comes from where the daily limit comes from.
+- **Locks and unlocks** on the PC are the same as those of Family Link: a lock lasts until it is lifted, and an unlock lifts what restricts at that moment. The newest one counts, wherever it was made. An unlock does not help once a grace period has ended, which has its own entry. Both are only offered while the rules are enabled.
+- **Only an account that takes something from Family Link** has a grace period, and a problem with reading only matters there. Before Family Link was read for the first time, what is set on the PC applies already, and the parent sees that the rest is missing.
+- **The reader rests** until a parent has signed in, which sets `useFamilyLink`. It then starts no browser and reports no problem. It still gets installed together with its hidden user, see "Later" in the specification.
+- **Choosing a device** for an account that takes nothing from Family Link asks whether to use everything from there, and names bedtime, school time, the daily limit, and locks with bonus time. A no changes nothing else. Another device later keeps the sources.
+- **Ending it** is also possible for one account alone. Its rules then move to the PC in the same way, and the sign-in stays.
+- **A rule that was off in Family Link** becomes off on the PC, with its hours.
+- **The week in words** is read and written in one place, for `--setup` and for messages: days or ranges of days, `daily`, and then hours or an amount of time. Days that are not named have none. A day that is named twice, the same start and end, and anything unknown is refused with what is wrong.
+- **`--setup`** begins without Google: the time zone, and then the Windows account of the child. The main menu lists the accounts, and each has a menu of its own: extra time, locking and unlocking, enabling and disabling, the three rules with their sources, Family Link, and removing it. Everything else of the parent's app is there too: the grace periods, the warnings, when the count pauses, when a day begins, who gets the parent's app, and the browser.
+- **By hand,** without an installation, the rules on the PC work too, and are only shown, as before.
+- **Old settings are not converted,** as nothing is public yet. They are refused with a message that names what to do.
+- **In between,** the parent's app only loses its four boxes for the restrictions, which step 10.2 replaces.
+- **No new packages.**
+
+**Limits**
+
+- "The newest counts" compares the clock of the PC with the one of Google, as extra time does already. A standard account cannot change the clock of Windows.
+- As in Family Link, an unlock also ends bonus time that is still running.
+
+**Order of work:** the sources and how they are put together. The decider and the reader. The changes that both programs share. `--setup`. The documentation. Then a checkpoint with a commit.
+
+**Tests and documentation**
+
+- Without Windows: every combination of sources, also with a day that begins at another hour. A lock and an unlock on the PC against newer and older ones of Family Link, extra time and bonus time. That accounts without Family Link never have a grace period, also when the reader is silent. Moving rules to the PC, with and without other hours. That the reader starts no browser before a sign-in. The words for a week, in both directions, with everything that is refused. Each menu of `--setup`, and that it can change all that the parent's app can. That old settings are refused with a clear message.
+- On GitHub: the installation test sets up an account without Google, and locks it with a rule of the PC.
+- Updated: the READMEs, `CONTRIBUTE.md`, and `AGENTS.md`.
+
+**Works when** the installation test on GitHub locks an account at a bedtime that is set on the PC, without any browser.
+
+### Step 10.2: the week in the parent's app
+
+**Status:** outlined. Details can still change after step 10.1.
+
+**Goal:** a parent does all of this in the window, without reading a manual.
+
+**Decisions**
+
+- **Each account** has a section for bedtime, school time and the daily limit, with the choice "Off", "On this PC" or "From Family Link". The last one is only there when the account follows a device.
+- **The week** is a table with one row for each weekday, and a button that copies one day to all others. Hours from Family Link are shown in the same table, but cannot be changed there.
+- **"Lock now" and "Unlock"** are next to extra time.
+- **Adding an account** only needs the Windows account, and the time zone the first time.
+- **The page "Google" becomes "Family Link".** It says what signing in is good for, and has the button that ends its use. Without a sign-in, nothing anywhere else mentions a problem with Family Link.
+- **The questions** about using everything from Family Link, and about which hours to keep, are the same as in `--setup`.
+
+**Tests and documentation**
+
+- Without Windows: every change with what it refuses, as in step 6.3.
+- On Windows: pictures of every window in both themes, for the parent to look at before the try by hand.
+- By hand in the virtual machine, for both steps: a new installation without Google, each rule with its lock, locking and unlocking, `--setup`, then signing in, following a device with everything and with single rules, being offline, and ending the use of Family Link.
+- Updated: the READMEs, with a description for parents who do not use Family Link.
+
+**Works when**, in the virtual machine, a parent installs the program and sets a bedtime without a Google account, and the PC locks at that time.
 
 ## Known open issues
 

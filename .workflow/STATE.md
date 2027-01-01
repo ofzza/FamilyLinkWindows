@@ -2,9 +2,9 @@
 
 ## Next session: start here
 
-Planning stage. Parts 1 to 7 of the plan are done, and part 8 (ask a parent, with a PIN) is dropped. Part 9 (releases) is built: the installer and the workflow for releases work, and GitHub has a hidden draft of `v0.1.0`. Publishing waits for the next part.
+Implementation stage. Parts 1 to 7 of the plan are done, and part 8 (ask a parent, with a PIN) is dropped. Part 9 (releases) is built: the installer and the workflow for releases work, and GitHub has a hidden draft of `v0.1.0`. Publishing waits for part 10.
 
-Next is a new part 10: rules set on the PC, with Family Link as an option. The specification for it is approved. Next step: the plan, with its questions. What the code says about it is in `.workflow/.temp/own-rules/PROPOSAL.md`.
+Part 10 is rules set on the PC, with Family Link as an option. Its plan is approved. Next step: step 10.1, the rules and `--setup`, in the order of work that the plan names, up to its checkpoint. Step 10.2, the parent's app, comes after that, and then the try in the virtual machine for both.
 
 After that come limits for apps, websites and groups of them, which the specification describes under "Later". Publishing `DotNetSelfManagedService` to NuGet still waits until this application is almost done.
 
@@ -77,3 +77,4 @@ Nothing. The sign-in test on the parent's PC has ended, and the parent says that
 - 2026-12-31: step 9.2 (the workflow for releases) built, without a release yet: "Approve and commit".
 - 2026-12-31: every version is released from `master`, also before 1.0, which changes `WORKFLOW.custom.md`: "Every release". Moving `master` and the tag `v0.1.0` approved: "Yes, with the tag".
 - 2027-01-01: specification revised, so that Family Link is optional and rules can be set on the PC, and approved: "Approve and commit". Limits for apps and groups of apps are described under "Later". `v0.1.0` stays hidden: "(a)".
+- 2027-01-01: the plan for part 10 (rules on the PC) approved, step 10.1 in detail and step 10.2 as an outline: "Approve and commit". Its questions: "Agreed with all recommendations, proceed". Must-have 5 asks now which hours to keep.
