@@ -177,7 +177,8 @@ public sealed class RealInstallationTests
       Assert.DoesNotContain("cannot be found out", await Events(), StringComparison.Ordinal);
       Assert.DoesNotContain("test-child", await Events(), StringComparison.Ordinal);
       Assert.DoesNotContain("test-device", await Events(), StringComparison.Ordinal);
-      Assert.Equal(ReadProblem.SignedOut, (await WaitForRead(start)).General!.Problem);
+      // The account follows a device, so the problem is its own, and not a general one.
+      Assert.Contains((await WaitForRead(start)).AllFailures, f => f.Problem == ReadProblem.SignedOut);
       // The used time survives an update. The decider saves it when it stops, with the accounts that it has decided for.
       await Run("FamilyLinkWindows.reader", 0, "--stop");
       Assert.Contains(used, Decider.Read());
