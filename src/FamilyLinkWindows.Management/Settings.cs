@@ -1,5 +1,6 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using FamilyLink.Core;
 using FamilyLink.Reader;
@@ -9,51 +10,6 @@ namespace FamilyLinkWindows;
 
 /// <summary>The settings cannot be used. The message says what is wrong, for the parent to read.</summary>
 internal sealed class SettingsException(string message, Exception? innerException = null) : Exception(message, innerException);
-
-/// <summary>Something with an id that stays the same, and the name it had when it was chosen.</summary>
-internal sealed record Named(string Id, string Name);
-
-/// <summary>Which kinds of restrictions the PC applies.</summary>
-internal sealed record Enforcement
-{
-  public bool ParentLock { get; init; } = true;
-  public bool Bedtime { get; init; } = true;
-  /// <summary>Off, as a PC is often needed for school.</summary>
-  public bool SchoolTime { get; init; }
-  public bool DailyLimit { get; init; } = true;
-
-  /// <summary>Leaves out the rules that the PC does not apply.</summary>
-  public ScreenTimeRules Limit(ScreenTimeRules rules)
-  {
-    bool Applies(ScheduleKind kind) => kind == ScheduleKind.Bedtime ? Bedtime : SchoolTime;
-    return rules with
-    {
-      BedtimeOn = rules.BedtimeOn && Bedtime,
-      SchoolTimeOn = rules.SchoolTimeOn && SchoolTime,
-      Windows = [.. rules.Windows.Where(w => Applies(w.Kind))],
-      // A change for one day can switch a schedule on by itself.
-      ScheduleChanges = [.. rules.ScheduleChanges.Where(c => Applies(c.Kind))],
-      DailyLimits = DailyLimit ? rules.DailyLimits : new Dictionary<DayOfWeek, int>(),
-      DailyLimitChanges = DailyLimit ? rules.DailyLimitChanges : new Dictionary<DateOnly, int?>(),
-      Action = rules.Action is ParentAction.Lock && !ParentLock ? null : rules.Action,
-    };
-  }
-}
-
-/// <summary>A Windows account, with the child and the followed device it belongs to.</summary>
-/// <param name="Account">The Windows account, by its security identifier, which survives a new name.</param>
-/// <param name="Child">The child in Family Link.</param>
-/// <param name="FollowedDevice">The child's device whose rules the PC applies.</param>
-internal sealed record Assignment(Named Account, Named Child, Named FollowedDevice)
-{
-  /// <summary>Whether the rules apply. Otherwise, the program only reports what it would do, and counts no time.</summary>
-  public bool Enabled { get; init; }
-
-  /// <summary>What a parent has given last. It can be over.</summary>
-  public ExtraTime? ExtraTime { get; init; }
-
-  public Enforcement Enforce { get; init; } = new();
-}
 
 /// <summary>How many hours the last known rules keep applying when they cannot be read. <see langword="null"/> is unlimited.</summary>
 internal sealed record GracePeriodSettings
@@ -129,7 +85,12 @@ internal sealed record Settings
     WriteIndented = true,
     // Names stay readable. The file is never part of a web page.
     Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
+    Converters =
+    {
+      new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
+      new WeekText.Converter<Hours>(WeekText.ReadHours, WeekText.Write),
+      new WeekText.Converter<TimeSpan>(WeekText.ReadAmounts, WeekText.Write),
+    },
     // A typing mistake must not quietly switch something off, or on.
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     RespectNullableAnnotations = true,
@@ -137,15 +98,24 @@ internal sealed record Settings
     NumberHandling = JsonNumberHandling.Strict,
   };
 
+  /// <summary>Whether a parent has signed in to Google. Otherwise, the reader rests, and nothing comes from Family Link.</summary>
+  public bool UseFamilyLink { get; init; }
+
   public int ReadEveryMinutes { get; init; } = 5;
 
   public BrowserKind Browser { get; init; } = BrowserKind.Edge;
 
   /// <summary>
-  /// The time zone that Family Link's hours apply in, as Windows calls it, or <see langword="null"/> while nobody has
-  /// confirmed one. The one of Windows does not count, as a child can change it.
+  /// The time zone that the hours apply in, as Windows calls it, or <see langword="null"/> while nobody has confirmed one.
+  /// The one of Windows does not count, as a child can change it.
   /// </summary>
   public string? TimeZone { get; init; }
+
+  /// <summary>
+  /// When a day begins for a daily limit that is set on the PC. Not at midnight, as a child who is still up would get a new
+  /// limit then. Family Link names an hour of its own.
+  /// </summary>
+  public TimeOnly DayBegins { get; init; } = new(6, 0);
 
   public GracePeriodSettings GracePeriod { get; init; } = new();
 
@@ -158,6 +128,10 @@ internal sealed record Settings
   /// installation then adds whoever is at the PC.
   /// </summary>
   public IReadOnlyList<Named>? Parents { get; init; }
+
+  /// <summary>Whether it matters for anybody that Family Link can be read.</summary>
+  [JsonIgnore]
+  public bool TakesFromFamilyLink => Assignments.Any(a => a.TakesFromFamilyLink);
 
   public Assignment? Find(string accountId) => Assignments.FirstOrDefault(a => ParentActions.IsSame(a.Account.Id, accountId));
 
@@ -192,13 +166,39 @@ internal sealed record Settings
       {
         return new();
       }
-      var settings = JsonSerializer.Deserialize<Settings>(ReadFile(path), Format) ?? throw new JsonException("The file is empty.");
+      var text = ReadFile(path);
+      var settings = Parse(text) ?? throw new JsonException("The file is empty.");
       settings.Check();
       return settings;
     }
     catch (Exception e) when (e is JsonException or SettingsException or IOException or UnauthorizedAccessException)
     {
       throw new SettingsException($"The settings in {path} cannot be used: {e.Message}", e);
+    }
+  }
+
+  private static Settings? Parse(string text)
+  {
+    try
+    {
+      return JsonSerializer.Deserialize<Settings>(text, Format);
+    }
+    catch (JsonException e) when (IsFromBeforeSources(text))
+    {
+      throw new SettingsException("they are from an older version of this program, which kept them in another way. Delete this file, and set everything up again.", e);
+    }
+  }
+
+  /// <summary>Whether the rules could only come from Family Link then. Nothing was published yet, so they are not converted.</summary>
+  private static bool IsFromBeforeSources(string text)
+  {
+    try
+    {
+      return JsonNode.Parse(text)?["assignments"] is JsonArray assignments && assignments.Any(a => a is JsonObject o && (o.ContainsKey("followedDevice") || o.ContainsKey("enforce")));
+    }
+    catch (Exception e) when (e is JsonException or InvalidOperationException)
+    {
+      return false;
     }
   }
 
@@ -299,6 +299,15 @@ internal sealed record Settings
     if (Assignments.FirstOrDefault(a => a.ExtraTime is { } extra && (extra.Until <= extra.GivenAt || extra.Until - extra.GivenAt > LongestExtraTime)) is { } wrong)
     {
       throw new SettingsException($"the extraTime of {wrong.Account.Name} has to end after it was given, and within {LongestExtraTime.TotalHours:0} hours.");
+    }
+    if (Assignments.FirstOrDefault(a => a.TakesFromFamilyLink && (a.Follows is null || !UseFamilyLink)) is { } lost)
+    {
+      throw new SettingsException($"the Windows account {lost.Account.Name} takes something from Family Link, {(lost.Follows is null ? "but follows no device" : "but useFamilyLink is false")}.");
+    }
+    if (Assignments.FirstOrDefault(a => a.Bedtime.OnPc.Days.Concat(a.SchoolTime.OnPc.Days).Any(d => d.Value.From == d.Value.To)
+      || a.DailyLimit.OnPc.Days.Any(d => d.Value < TimeSpan.Zero || d.Value > TimeSpan.FromDays(1))) is { } impossible)
+    {
+      throw new SettingsException($"the hours of {impossible.Account.Name} have to begin and end at different times, and a daily limit can be 24 hours at most.");
     }
     if (Assignments.GroupBy(a => a.Account.Id, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
     {

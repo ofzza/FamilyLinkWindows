@@ -21,16 +21,7 @@
         </WrapPanel>
         <Button x:Name="EndExtra" Content="End the extra time" />
       </StackPanel>
-      <Expander x:Name="Restrictions" Header="Restrictions" Margin="0,16,0,0">
-        <StackPanel>
-          <TextBlock Style="{StaticResource Hint}" Text="Which rules of Family Link this PC applies." />
-          <CheckBox x:Name="ParentLock" Content="When a parent locks the device" />
-          <CheckBox x:Name="Bedtime" Content="Bedtime" />
-          <CheckBox x:Name="SchoolTime" Content="School time" />
-          <CheckBox x:Name="DailyLimit" Content="Daily limit" />
-        </StackPanel>
-      </Expander>
-      <Expander x:Name="Following" Header="Child and device" Margin="0,8,0,0">
+      <Expander x:Name="Following" Header="Child and device" Margin="0,16,0,0">
         <StackPanel>
           <local:FollowForm x:Name="Follow" />
           <WrapPanel>

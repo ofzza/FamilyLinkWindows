@@ -42,7 +42,7 @@ internal sealed class SetupQuestions(ReaderAccount account, TextReader? input)
     setup.Output.WriteLine("This removes the program and its Google sign-in.");
     while (true)
     {
-      setup.Output.Write("Delete the settings too, such as which child each Windows account belongs to? [y/N] ");
+      setup.Output.Write("Delete the settings too, such as the rules of each Windows account? [y/N] ");
       setup.Output.Flush();
       switch (input.ReadLine()?.Trim().ToUpperInvariant())
       {

@@ -36,7 +36,7 @@ public sealed class DailyLimitTests : IDisposable
 
   /// <summary>As <c>--setup</c> does, while the decider runs.</summary>
   private void Set(bool enabled = true, ExtraTime? extra = null) =>
-    new Settings { TimeZone = Zagreb.Id, Assignments = [AnasPhone with { Enabled = enabled, ExtraTime = extra }] }.Save(_data.SettingsFile);
+    new Settings { TimeZone = Zagreb.Id, UseFamilyLink = true, Assignments = [AnasPhone with { Enabled = enabled, ExtraTime = extra }] }.Save(_data.SettingsFile);
 
   /// <summary>Without saving anything first, as after a power cut.</summary>
   private void Restart()

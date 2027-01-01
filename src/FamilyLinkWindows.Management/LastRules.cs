@@ -44,7 +44,7 @@ internal sealed record RulesReport(DateTimeOffset At, ReadFailure? General, IRea
   };
 
   private static bool IsFor(Assignment assignment, string accountId, string childId, string deviceId) =>
-    IsSame(accountId, assignment.Account.Id) && childId == assignment.Child.Id && deviceId == assignment.FollowedDevice.Id;
+    IsSame(accountId, assignment.Account.Id) && childId == assignment.Follows?.Child.Id && deviceId == assignment.Follows.Device.Id;
 
   private static bool IsSame(string accountId, string other) => string.Equals(accountId, other, StringComparison.OrdinalIgnoreCase);
 }
@@ -96,15 +96,15 @@ internal sealed class LastRules(string path)
     }
   }
 
-  /// <summary>Writes what is known, after every attempt to read. That is also the reader's sign of life.</summary>
+  /// <summary>Writes what is known, after every attempt to read. That is also the reader's sign of life. Only accounts that follow a device can be in it.</summary>
   /// <exception cref="SettingsException">The file cannot be written.</exception>
   public void Save(IReadOnlyDictionary<Assignment, KnownRules> rules, ReadAttempt attempt)
   {
     try
     {
       Settings.WriteFile(path, new Saved(CurrentVersion,
-        [.. rules.Select(r => new KnownEntry(r.Key.Account.Id, r.Key.Child.Id, r.Key.FollowedDevice.Id, r.Value))],
-        new(attempt.At, attempt.General, [.. attempt.Failures.Select(f => new FailedEntry(f.Key.Account.Id, f.Key.Child.Id, f.Key.FollowedDevice.Id, f.Value))])));
+        [.. rules.Select(r => new KnownEntry(r.Key.Account.Id, r.Key.Follows!.Child.Id, r.Key.Follows.Device.Id, r.Value))],
+        new(attempt.At, attempt.General, [.. attempt.Failures.Select(f => new FailedEntry(f.Key.Account.Id, f.Key.Follows!.Child.Id, f.Key.Follows.Device.Id, f.Value))])));
     }
     catch (Exception e) when (e is IOException or UnauthorizedAccessException)
     {

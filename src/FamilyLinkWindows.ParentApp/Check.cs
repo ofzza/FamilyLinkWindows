@@ -122,10 +122,10 @@ internal static class Check
   {
     Directory.CreateDirectory(directory);
     var data = DataDirectory.OfReader(directory, directory);
-    var ana = new Assignment(new("S-1-5-21-1-1-1-1001", "Ana"), new("ana", "Ana"), new("ana-phone", "Phone 1")) { Enabled = true, ExtraTime = new(now.AddMinutes(-10), now.AddMinutes(35)) };
-    var ivo = new Assignment(new("S-1-5-21-1-1-1-1002", "Ivo"), new("ivo", "Ivo"), new("ivo-phone", "Phone 3"));
+    var ana = RuleChanges.Follow(new(new("S-1-5-21-1-1-1-1001", "Ana")), new(new("ana", "Ana"), new("ana-phone", "Phone 1")), usesEverything: true) with { Enabled = true, ExtraTime = new(now.AddMinutes(-10), now.AddMinutes(35)) };
+    var ivo = RuleChanges.Follow(new(new("S-1-5-21-1-1-1-1002", "Ivo")), new(new("ivo", "Ivo"), new("ivo-phone", "Phone 3")), usesEverything: true);
     var parent = new Named("S-1-5-21-1-1-1-1000", "Parent");
-    var settings = isSetUp ? new Settings { TimeZone = TimeZoneInfo.Local.Id, Assignments = [ana, ivo], Parents = [parent] } : new Settings { Parents = [parent] };
+    var settings = isSetUp ? new Settings { UseFamilyLink = true, TimeZone = TimeZoneInfo.Local.Id, Assignments = [ana, ivo], Parents = [parent] } : new Settings { UseFamilyLink = failure is not null, Parents = [parent] };
     settings.Save(data.SettingsFile);
     var locked = new ScreenTimeRules { Action = new ParentAction.Lock(now.AddHours(-1)) };
     var known = new KnownRules(locked, now.AddMinutes(-3));

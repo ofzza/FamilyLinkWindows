@@ -1,10 +1,10 @@
 # FamilyLinkWindows
 
-Applies a child's Google Family Link screen-time rules to a Windows PC. The PC follows the rules of one of the child's Family Link devices: bedtime, school time, the daily limit, and locks and bonus time set by a parent.
+Limits how long a child can use a Windows PC: with a bedtime, a school time, a daily limit, and locks by a parent. Set them on the PC, or let the PC follow one of the child's devices in Google Family Link, or mix both.
 
-> **Unofficial and experimental.** Google offers no public Family Link API. This project uses the same private one as the Family Link website, which can change without notice, and using it may breach Google's terms of service. It is not affiliated with Google.
+> **Family Link is optional, and that part is unofficial and experimental.** Google offers no public Family Link API. This project uses the same private one as the Family Link website, which can change without notice, and using it may breach Google's terms of service. It is not affiliated with Google.
 
-**Status:** early development. It reads the rules from Family Link, keeps the last known ones while that does not work, and shows what the PC would do. Installed, it can also lock a Windows account, and warns the child before. A parent sees next to the clock how much time is left, and can give extra time, disable the rules and change the settings in a window there. It counts the time on the PC for the daily limit, and pauses that when nobody is there.
+**Status:** early development. It locks the Windows account of a child when the rules do not allow using the PC, and warns the child before. Rules from Family Link go on for a while when it cannot be read. A parent sees next to the clock how much time is left, and can give extra time, disable the rules and change the settings in a window there. It counts the time on the PC for the daily limit, and pauses that when nobody is there.
 
 ---
 
@@ -16,13 +16,21 @@ Jump to section:
 
 # Usage
 
-It needs 64-bit Windows 10 (version 2004) or newer, with Microsoft Edge or Google Chrome. These are early versions for testing, best in a virtual machine.
+It needs 64-bit Windows 10 (version 2004) or newer. For Family Link, it also needs Microsoft Edge or Google Chrome. These are early versions for testing, best in a virtual machine.
 
 1. **Download the installer** of the newest version from the [releases](https://github.com/ofzza/FamilyLinkWindows/releases). It is the file that ends with `-installer.exe`.
 2. **Start it from your own Windows account**, and not from the one of a child. It gets .NET from Microsoft when that is missing.
 3. **Choose "Set it up now"** on its last page, and sign in to Google as the parent. Later, the icon next to the clock leads to everything.
 4. **Add the Windows account of your child**, and choose which of the child's devices the PC follows.
 5. **Enable the rules** for that account. Nothing is locked before.
+
+**Without Google**, skip steps 3 and 4. For now, that only works in a terminal with administrator rights:
+
+```powershell
+& "C:\Program Files\FamilyLinkWindows\FamilyLinkWindows.exe" --setup
+```
+
+It asks for the Windows account of your child. Then enter the hours, such as `mon-fri 21:00-07:00, sat-sun 22:30-08:00` for bedtime, or `daily 2h` for the daily limit. Everything else is there too, such as locking right now, and following a device later.
 
 **Windows warns about it**, as the installer is not signed. When your browser holds the file back, choose to keep it. When Windows says that it has protected your PC, choose "More info" and then "Run anyway". Only do that with a file from the page above.
 
@@ -42,8 +50,8 @@ FamilyLinkWindows.exe --uninstall    # removes it again, and asks about the sett
 It also runs by hand, without installing anything. That only shows what the PC would do:
 
 ```powershell
-FamilyLinkWindows.exe --setup    # sign in to Google, and choose which child and device the PC follows
-FamilyLinkWindows.exe            # read the rules every few minutes, and show what would happen
+FamilyLinkWindows.exe --setup    # choose the Windows account of a child and its rules, or a device to follow
+FamilyLinkWindows.exe            # show what would happen, and read Family Link every few minutes when it is used
 ```
 
 # Development

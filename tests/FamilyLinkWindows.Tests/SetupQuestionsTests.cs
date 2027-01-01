@@ -76,7 +76,7 @@ public sealed class SetupQuestionsTests
     var parent = new Named("S-1-5-21-1-1-1-1000", "parent");
     try
     {
-      new Settings { Assignments = [Samples.AnasPhone] }.Save(file);
+      new Settings { UseFamilyLink = true, Assignments = [Samples.AnasPhone] }.Save(file);
       Assert.Null(AppSetup.AddFirstParent(file, null));
       Assert.Null(AppSetup.AddFirstParent(file, Samples.AnasPhone.Account));
       Assert.Null(Settings.Load(file).Parents);

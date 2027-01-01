@@ -146,16 +146,15 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
   }
 
   /// <summary>
-  /// Nothing without rules, as nobody knows then when the day begins. The used time is kept until they are back, and also
-  /// while they are disabled.
+  /// Nothing while a limit from Family Link is not known, as nobody knows then when the day begins. The used time is kept
+  /// until it is, and also while the rules are disabled.
   /// </summary>
   private ScreenTimeUsage? FindUsage(Assignment assignment, DateTimeOffset now)
   {
-    if (usedTime is null || !assignment.Enabled || _report?.FindKnown(assignment) is not { } known)
+    if (usedTime is null || !assignment.Enabled || _decisions!.FindLimit(assignment, _report?.FindKnown(assignment), now) is not var (day, limit))
     {
       return null;
     }
-    var (day, limit) = _decisions!.FindLimit(assignment, known, now);
     return usedTime.Look(assignment.Account.Id, day, limit, now);
   }
 
@@ -192,7 +191,8 @@ internal sealed class DeciderLoop(DataDirectory data, ILogger log, DateTimeOffse
     {
       log.LogWarning("The reader has not reported for too long. It may have stopped.");
     }
-    else
+    // It is not silent either once nothing comes from Family Link any more.
+    else if (_settings!.TakesFromFamilyLink)
     {
       log.LogInformation("The reader reports again.");
     }

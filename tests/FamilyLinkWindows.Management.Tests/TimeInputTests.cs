@@ -21,6 +21,26 @@ public sealed class TimeInputTests
     Assert.Null(TimeInput.Parse("24h 1m", TimeSpan.FromDays(1)));
   }
 
+  /// <summary>A daily limit can also be no time at all.</summary>
+  [Fact]
+  public void NoTime_CanBeAllowed()
+  {
+    Assert.Equal(TimeSpan.Zero, TimeInput.Parse("0m", isNoneAllowed: true));
+    Assert.Null(TimeInput.Parse(" ", isNoneAllowed: true));
+  }
+
+  [Theory]
+  [InlineData(0, "0m")]
+  [InlineData(45, "45m")]
+  [InlineData(120, "2h")]
+  [InlineData(90, "1h 30m")]
+  [InlineData(1440, "24h")]
+  public void WhatIsWritten_IsUnderstoodAgain(int minutes, string expected)
+  {
+    Assert.Equal(expected, TimeInput.Write(TimeSpan.FromMinutes(minutes)));
+    Assert.Equal(TimeSpan.FromMinutes(minutes), TimeInput.Parse(expected, isNoneAllowed: true));
+  }
+
   [Theory]
   [InlineData("")]
   [InlineData("0")]

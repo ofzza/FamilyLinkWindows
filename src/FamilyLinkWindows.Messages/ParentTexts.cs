@@ -22,30 +22,31 @@ public static class ParentTexts
   public static string Headline(ParentAccount account, DateTimeOffset now) => account switch
   {
     { IsEnabled: false } => "Rules disabled",
-    { HasRules: false } => "No rules yet",
+    { HasRules: false, State: { IsAllowed: true, LocksAt: null } } => "No rules yet",
     { State: { IsAllowed: true, LocksAt: null } } => "No lock planned",
     { State: { IsAllowed: true, LocksAt: { } at } } when !LocksSoon(account, now) => $"No lock until {Texts.Clock(at, now)}",
     _ => Texts.Headline(account.State, now),
   };
 
-  private static bool LocksSoon(ParentAccount account, DateTimeOffset now) => account is { IsEnabled: true, HasRules: true } && Texts.LocksSoon(account.State, now);
+  private static bool LocksSoon(ParentAccount account, DateTimeOffset now) => account.IsEnabled && Texts.LocksSoon(account.State, now);
 
   /// <summary>When the account locks, or why it does not, or is locked.</summary>
   public static string? Below(ParentAccount account, DateTimeOffset now) => account switch
   {
     { IsEnabled: false } => "Nothing locks this account, and no time is counted.",
-    { HasRules: false } => "Nothing is restricted until Family Link could be read once.",
+    { HasRules: false } => "What comes from Family Link does not apply yet, as it was never read.",
     _ => Texts.Below(account.State, now),
   };
 
-  /// <summary>How the time comes about. Without rules that apply, there is nothing to say.</summary>
-  public static IReadOnlyList<string> Breakdown(ParentAccount account, DateTimeOffset now) => account is { IsEnabled: true, HasRules: true } ? Texts.Breakdown(account.State, now) : [];
+  /// <summary>How the time comes about. While the rules are disabled, there is nothing to say.</summary>
+  public static IReadOnlyList<string> Breakdown(ParentAccount account, DateTimeOffset now) => account.IsEnabled ? Texts.Breakdown(account.State, now) : [];
 
-  public static string Follows(ParentAccount account) => $"Follows {account.Device} of {account.Child}";
+  public static string Follows(ParentAccount account) => account.Device is null ? "Every rule is set on this PC" : $"Follows {account.Device} of {account.Child}";
 
   /// <summary>How reading Family Link goes.</summary>
   public static string Reading(ParentState state, DateTimeOffset now) =>
-    state.Problem?.Text ?? (state.ReadAt is { } at ? $"Family Link was read at {Texts.Clock(at, now)}." : "Family Link was not read yet.");
+    !state.UsesFamilyLink ? "Family Link is not used. Every rule is set on this PC."
+      : state.Problem?.Text ?? (state.ReadAt is { } at ? $"Family Link was read at {Texts.Clock(at, now)}." : "Family Link was not read yet.");
 
   /// <summary>A time as people say it, without the day when it is clear.</summary>
   public static string Clock(DateTimeOffset at, DateTimeOffset now) => Texts.Clock(at, now);

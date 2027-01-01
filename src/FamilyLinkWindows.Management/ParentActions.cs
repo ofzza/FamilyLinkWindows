@@ -22,6 +22,12 @@ internal static class ParentActions
   /// <param name="now">The time.</param>
   public static DateTimeOffset PlanGraceEnd(DateTimeOffset end, TimeSpan amount, DateTimeOffset now) => (end > now ? end : now) + amount;
 
+  /// <summary>Whether a lock by a parent would change anything. It also lasts when something else locks the account now.</summary>
+  public static bool CanLock(ChildState state) => state is not { IsAllowed: false, Reason: LockReason.Parent };
+
+  /// <summary>Whether an unlock would help. It does not once the rules are too old, as nobody knows then what applies.</summary>
+  public static bool CanUnlock(ChildState state) => state is { IsAllowed: false, Reason: not LockReason.RulesTooOld };
+
   /// <summary>Whether two security identifiers mean the same account.</summary>
   public static bool IsSame(string id, string? other) => string.Equals(id, other, StringComparison.OrdinalIgnoreCase);
 }

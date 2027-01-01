@@ -7,14 +7,14 @@ namespace FamilyLinkWindows.Tests;
 
 public sealed class ParentStatesTests
 {
-  private static readonly Settings Both = new() { TimeZone = Zagreb.Id, Assignments = [AnasPhone with { Enabled = true }, IvosPhone] };
+  private static readonly Settings Both = new() { TimeZone = Zagreb.Id, UseFamilyLink = true, Assignments = [AnasPhone with { Enabled = true }, IvosPhone] };
   private static readonly ChildState Free = new(true, null, null, null, null);
 
   private static RulesReport Report(ReadFailure? general = null, ReadFailure? ana = null, ReadFailure? ivo = null, bool isKnown = true)
   {
     static KnownEntry Known(Assignment a, ReadFailure? failure) =>
-      new(a.Account.Id, a.Child.Id, a.FollowedDevice.Id, failure is null ? new(new(), At(17, 55)) : new KnownRules(new(), At(17)).Failed(At(17, 55), failure.NeedsParent));
-    static FailedEntry[] Failed(Assignment a, ReadFailure? failure) => failure is null ? [] : [new(a.Account.Id, a.Child.Id, a.FollowedDevice.Id, failure)];
+      new(a.Account.Id, a.Follows!.Child.Id, a.Follows.Device.Id, failure is null ? new(new(), At(17, 55)) : new KnownRules(new(), At(17)).Failed(At(17, 55), failure.NeedsParent));
+    static FailedEntry[] Failed(Assignment a, ReadFailure? failure) => failure is null ? [] : [new(a.Account.Id, a.Follows!.Child.Id, a.Follows.Device.Id, failure)];
     return new(At(17, 55).ToUniversalTime(), general, isKnown ? [Known(AnasPhone, ana), Known(IvosPhone, ivo)] : [], [.. Failed(AnasPhone, ana), .. Failed(IvosPhone, ivo)]);
   }
 
@@ -59,8 +59,45 @@ public sealed class ParentStatesTests
   {
     Assert.Null(Create(Report(general: new(ReadProblem.NotUnderstood, "The family is not understood."))).Problem);
     // Right after installing, or before the first read of a new account.
-    Assert.True(Create(Report(general: SignedOut, isKnown: false), settings: new()).Problem!.NeedsSignIn);
+    Assert.True(Create(Report(general: SignedOut, isKnown: false), settings: new() { UseFamilyLink = true }).Problem!.NeedsSignIn);
     Assert.True(Create(Report(general: SignedOut, isKnown: false)).Problem!.NeedsSignIn);
+  }
+
+  /// <summary>A parent who has not signed in must not be bothered with it.</summary>
+  [Fact]
+  public void WithoutFamilyLink_NothingIsWrong_AndNothingIsMissing()
+  {
+    var settings = new Settings { TimeZone = Zagreb.Id, Assignments = [OnPc] };
+
+    var state = Create(Report(general: SignedOut), isSilent: true, settings);
+
+    Assert.Equal([new(OnPc.Account.Id, "kid", null, null, false, true, Free)], state.Accounts);
+    Assert.Equal((null, null, false), (state.ReadAt, state.Problem, state.UsesFamilyLink));
+  }
+
+  /// <summary>It can be seen, but there is no reason to call a parent when nothing comes from there.</summary>
+  [Fact]
+  public void AProblem_OnlyNeedsAParent_WhenSomethingComesFromFamilyLink()
+  {
+    var following = Both with { Assignments = [OnPc with { Follows = AnasPhone.Follows }] };
+
+    Assert.Equal(new("The Google sign-in has expired.", NeedsParent: false, NeedsSignIn: true), Create(Report(ana: SignedOut), settings: following).Problem);
+    Assert.False(Create(Report(ana: ReadFailure.DeviceIsGone), settings: following).Problem!.NeedsParent);
+    Assert.False(Create(Report(general: SignedOut, isKnown: false), settings: new() { UseFamilyLink = true }).Problem!.NeedsParent);
+    Assert.True(Create(Report(ana: SignedOut), settings: following with { Assignments = [following.Assignments[0].WithSource(RuleKind.Bedtime, Source.FamilyLink)] }).Problem!.NeedsParent);
+  }
+
+  [Theory]
+  [InlineData(true, null, true, false)]
+  [InlineData(false, LockReason.Bedtime, true, true)]
+  // It lasts longer than bedtime, so it is worth offering then too, but not twice.
+  [InlineData(false, LockReason.Parent, false, true)]
+  [InlineData(false, LockReason.RulesTooOld, true, false)]
+  public void LockingAndUnlocking_AreOnlyOfferedWhenTheyHelp(bool isAllowed, LockReason? reason, bool canLock, bool canUnlock)
+  {
+    var state = new ChildState(isAllowed, null, reason, null, null);
+
+    Assert.Equal((canLock, canUnlock), (ParentActions.CanLock(state), ParentActions.CanUnlock(state)));
   }
 
   /// <summary>Another assignment can be gone since the last read.</summary>

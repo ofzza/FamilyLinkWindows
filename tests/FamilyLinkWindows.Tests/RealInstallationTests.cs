@@ -129,9 +129,11 @@ public sealed class RealInstallationTests
       Assert.False(user.IsAdministrator);
       Assert.DoesNotContain(new WindowsAccounts().List(), a => a.Id == user.Id);
       Assert.True(IsHidden());
-      Assert.Equal(ReadProblem.SignedOut, (await WaitForRead(start)).General!.Problem);
-      await WaitForEvent("Nobody has signed in");
+      // Nobody uses Family Link yet, so the reader must neither complain nor open a browser.
+      Assert.Null((await WaitForRead(start)).General);
+      await WaitForEvent("Family Link is not used");
       await WaitForEvent("The decider has started");
+      Assert.DoesNotContain("Nobody has signed in", await Events(), StringComparison.Ordinal);
       Assert.True(HasNotifications());
       Assert.All(Apps, a => Assert.True(File.Exists(a)));
       await Run("FamilyLinkWindows.decider is installed: running.", 0, "--status");
@@ -141,11 +143,19 @@ public sealed class RealInstallationTests
       Assert.Equal(parent is null ? null : [parent], Settings.Load(SettingsFile).Parents);
       await WaitForParentApp(runs: parent is not null);
 
-      // Nobody has this account, so nobody is locked, but the decider has to look at every session.
+      // Without Google, bedtime on the PC already locks. It is around now, whenever this runs. Nobody has this account, so
+      // nobody is locked, but the decider has to look at every session.
+      var account = new Assignment(new("S-1-5-21-1-1-1-1001", "test-account")) { Enabled = true };
+      var zagreb = new Settings { TimeZone = "Europe/Zagreb" }.FindTimeZone()!;
+      string Clock(int hours) => TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow.AddHours(hours), zagreb).ToString("HH:mm", CultureInfo.InvariantCulture);
+      Settings.Change(SettingsFile, s => s with { TimeZone = "Europe/Zagreb", Assignments = [account.WithOnPc(RuleKind.Bedtime, $"daily {Clock(-3)}-{Clock(3)}")] });
+      await WaitForEvent("The screen time rules are enabled for test-account.");
+      await WaitForEvent("test-account: locked: bedtime until");
+
       await Run("FamilyLinkWindows.reader", 0, "--stop");
       start = DateTimeOffset.UtcNow;
-      var assignment = new Assignment(new("S-1-5-21-1-1-1-1001", "test-account"), new("c", "test-child"), new("d", "test-device")) { Enabled = true };
-      new Settings { TimeZone = "Europe/Zagreb", Assignments = [assignment], Parents = parent is null ? null : [parent] }.Save(SettingsFile);
+      var assignment = RuleChanges.Follow(account, new(new("c", "test-child"), new("d", "test-device")), usesEverything: true);
+      new Settings { TimeZone = "Europe/Zagreb", UseFamilyLink = true, Assignments = [assignment], Parents = parent is null ? null : [parent] }.Save(SettingsFile);
       new LastRules(LastRulesFile).Save(
         new Dictionary<Assignment, KnownRules> { [assignment] = new(new() { Action = new ParentAction.Lock(start) }, start) },
         new(start, null, new Dictionary<Assignment, ReadFailure>()));
@@ -157,8 +167,8 @@ public sealed class RealInstallationTests
       Assert.Equal(user, _user.Find());
       Assert.True(HasNotifications());
       Assert.All(Apps, a => Assert.True(File.Exists(a)));
-      await WaitForEvent("The screen time rules are enabled for test-account.");
       await WaitForEvent("test-account: locked by a parent");
+      await WaitForEvent("Nobody has signed in");
       // An update ends the app, as its files could not be replaced, and it comes back.
       await WaitForParentApp(runs: parent is not null);
       // A failure would show up at the first look at the sessions, right after that.
@@ -167,7 +177,7 @@ public sealed class RealInstallationTests
       Assert.DoesNotContain("cannot be found out", await Events(), StringComparison.Ordinal);
       Assert.DoesNotContain("test-child", await Events(), StringComparison.Ordinal);
       Assert.DoesNotContain("test-device", await Events(), StringComparison.Ordinal);
-      await WaitForRead(start);
+      Assert.Equal(ReadProblem.SignedOut, (await WaitForRead(start)).General!.Problem);
       // The used time survives an update. The decider saves it when it stops, with the accounts that it has decided for.
       await Run("FamilyLinkWindows.reader", 0, "--stop");
       Assert.Contains(used, Decider.Read());

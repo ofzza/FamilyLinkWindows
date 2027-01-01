@@ -22,6 +22,7 @@ public sealed class ParentStateTests
     Assert.DoesNotContain('\n', state.ToLine());
     Assert.NotEqual(state, state with { Accounts = [state.Accounts[0]] });
     Assert.NotEqual(state, state with { Problem = null });
+    Assert.NotEqual(state, state with { UsesFamilyLink = false });
     Assert.Equal(state.GetHashCode(), ParentState.Parse(state.ToLine()).GetHashCode());
   }
 
@@ -55,6 +56,26 @@ public sealed class ParentStateTests
     Assert.Equal("No rules yet", ParentTexts.Headline(Kid(hasRules: false), At(22)));
     Assert.Equal("No lock planned", ParentTexts.Headline(Kid(), At(22)));
     Assert.Null(ParentTexts.Below(Kid(), At(22)));
+  }
+
+  /// <summary>Bedtime on the PC applies already, although the daily limit from Family Link is not known yet.</summary>
+  [Fact]
+  public void WhatIsKnown_IsShown_WhileTheRestIsMissing()
+  {
+    var kid = Kid(LocksAt(At(18, 35)), hasRules: false);
+
+    Assert.Equal(("35 minutes left", "What comes from Family Link does not apply yet, as it was never read."), (ParentTexts.Headline(kid, At(18)), ParentTexts.Below(kid, At(18))));
+    Assert.Equal("kid: 35 minutes left, until 18:35", ParentTexts.Short(new([kid], At(17), null), At(18)));
+  }
+
+  [Fact]
+  public void WithoutFamilyLink_ThatIsNoProblem()
+  {
+    var state = new ParentState([Kid() with { Child = null, Device = null }], null, null) { UsesFamilyLink = false };
+
+    Assert.Equal("Every rule is set on this PC", ParentTexts.Follows(state.Accounts[0]));
+    Assert.Equal("Family Link is not used. Every rule is set on this PC.", ParentTexts.Reading(state, At(18)));
+    Assert.Equal(state, ParentState.Parse(state.ToLine()));
   }
 
   /// <summary>Windows refuses a longer text, and the app would end.</summary>

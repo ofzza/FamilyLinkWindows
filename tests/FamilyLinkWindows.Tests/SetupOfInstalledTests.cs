@@ -19,29 +19,53 @@ public sealed class SetupOfInstalledTests : IDisposable
     using var stop = new CancellationTokenSource();
     var windows = new FakeWindows { User = new("S-1-5-21-1-1-1-1005", IsOurs: true, IsAdministrator: false), IsRunning = true };
     var reader = new InstalledReader(data, windows, windows, new FakeTime(At(18), At(20), stop));
-    void Report(int minute, ReadFailure? failure) => new LastRules(data.LastRulesFile).Save(
-      new Dictionary<Assignment, KnownRules> { [AnasPhone] = new(new(), At(17, minute)) }, new(At(17, minute), failure, new Dictionary<Assignment, ReadFailure>()));
-    Report(51, new(ReadProblem.SignedOut, "Nobody has signed in to Google yet."));
     var minute = 51;
+    // As the real one: it rests before the first sign-in, and reads afterwards.
     windows.OnStart = () =>
     {
-      new FamilyFile(data.FamilyFile).Save([FakeReader.Ana, FakeReader.Ivo]);
-      Report(++minute, null);
+      var settings = Settings.Load(data.SettingsFile);
+      if (settings.UseFamilyLink)
+      {
+        new FamilyFile(data.FamilyFile).Save([FakeReader.Ana, FakeReader.Ivo]);
+      }
+      var at = At(17, ++minute);
+      new LastRules(data.LastRulesFile).Save(settings.Assignments.Where(a => a.Follows is not null).ToDictionary(a => a, _ => new KnownRules(Weekly, at)), new(at, null, new Dictionary<Assignment, ReadFailure>()));
     };
-    var output = new StringWriter();
-    var accounts = new OneAccount();
-    var setup = new Setup(reader, accounts, reader.Change, canOpenWindow: true, new FakeTime(At(18), At(19), stop), Zagreb, [Zagreb],
-      new StringReader("y\ny\n1\n1\n1\n\n0"), output, reader);
+    windows.OnStart();
+    async Task<string> Ask(params string[] answers)
+    {
+      var output = new StringWriter();
+      var pc = new ThisPc(CanOpenWindow: true, Zagreb, [Zagreb], [BrowserKind.Edge], "S-1-5-21-1-1-1-1000");
+      var setup = new Setup(_ => reader, new OneAccount(), reader.Change, reader.SignOut, pc, new FakeTime(At(18), At(19), stop), new(new StringReader(string.Join('\n', answers)), output), reader);
+      Assert.True(await setup.RunAsync(Settings.Load(data.SettingsFile), TestContext.Current.CancellationToken));
+      return output.ToString();
+    }
 
-    Assert.True(await setup.RunAsync(new(), TestContext.Current.CancellationToken));
+    // The time zone, the account, its bedtime, and enabling it. The reader has nothing to do with that.
+    var first = await Ask("y", "1", "2", "daily 21:00-07:00", "0", "y", "0");
+    Assert.Empty(windows.Steps);
+    var kid = Assert.Single(Settings.Load(data.SettingsFile).Assignments);
+    Assert.Equal((Zagreb.Id, "daily 21:00-07:00", true), (Settings.Load(data.SettingsFile).TimeZone, kid.OnPc(RuleKind.Bedtime), kid.Enabled));
+    Assert.Contains("  Now for kid: allowed until 21:00, then bedtime until 07:00.", first, StringComparison.Ordinal);
+    Assert.Contains("  Family Link is not used.", first, StringComparison.Ordinal);
+    Assert.Contains("  The decider is running.", first, StringComparison.Ordinal);
 
-    var saved = Settings.Load(data.SettingsFile);
-    Assert.Equal(Zagreb.Id, saved.TimeZone);
-    Assert.Equal("ana-phone", Assert.Single(saved.Assignments).FollowedDevice.Id);
-    Assert.Contains("18:00  kid follows Phone 1: allowed, and nothing is planned.", output.ToString(), StringComparison.Ordinal);
-    Assert.Contains("  Now for kid: allowed, and nothing is planned.", output.ToString(), StringComparison.Ordinal);
-    Assert.Contains("  The decider is running.", output.ToString(), StringComparison.Ordinal);
-    Assert.Contains("  The last read at 2026-12-25 17:", output.ToString(), StringComparison.Ordinal);
+    // Its menu, following a device, the sign-in, Ana, her phone, and everything from there.
+    var second = await Ask("1", "7", "y", "1", "1", "y", "0", "0");
+    Assert.Contains("window", windows.Steps);
+    kid = Assert.Single(Settings.Load(data.SettingsFile).Assignments);
+    Assert.Equal(("ana-phone", true), (kid.Follows!.Device.Id, kid.FamilyLinkActions));
+    Assert.Contains("18:00  kid follows Phone 1: allowed until 21:30, then bedtime until 07:00.", second, StringComparison.Ordinal);
+    Assert.Contains("  The last read at 2026-12-25 17:", second, StringComparison.Ordinal);
+
+    // Family Link, ending its use, and keeping the bedtime from there.
+    Directory.CreateDirectory(data.BrowserProfile(BrowserKind.Edge));
+    var third = await Ask("4", "2", "y", "y", "0");
+    kid = Assert.Single(Settings.Load(data.SettingsFile).Assignments);
+    Assert.Equal(("daily 21:30-07:00", "daily 08:00-13:00", null), (kid.OnPc(RuleKind.Bedtime), kid.OnPc(RuleKind.SchoolTime), kid.Follows));
+    Assert.Equal((false, false, false), (Settings.Load(data.SettingsFile).UseFamilyLink, Directory.Exists(data.BrowserProfile(BrowserKind.Edge)), File.Exists(data.FamilyFile)));
+    Assert.Contains("the Google sign-in is deleted", third, StringComparison.Ordinal);
+    Assert.Equal("start", windows.Steps[^1]);
   }
 
   private sealed class OneAccount : IWindowsAccounts

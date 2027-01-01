@@ -42,6 +42,8 @@ public sealed class InstalledReaderTests : IDisposable
       new(_lastRead, general, ofAna is null ? new Dictionary<Assignment, ReadFailure>() : new() { [AnasPhone] = ofAna }));
   }
 
+  private static readonly Settings Used = new() { TimeZone = Zagreb.Id, UseFamilyLink = true };
+
   private static CancellationToken Token => TestContext.Current.CancellationToken;
 
   private Task<IReadOnlyDictionary<string, ScreenTimeRules>> ReadRules() => _reader.ReadRulesAsync("child-ana", At(18), Zagreb, Token);
@@ -80,18 +82,18 @@ public sealed class InstalledReaderTests : IDisposable
     Report();
     _windows.OnStart = () => Report(rules: new() { Action = new ParentAction.Lock(At(12)) });
 
-    _reader.Change(_ => new() { TimeZone = Zagreb.Id, Assignments = [AnasPhone] });
+    _reader.Change(_ => new() { TimeZone = Zagreb.Id, UseFamilyLink = true, Assignments = [AnasPhone] });
 
     Assert.Equal(["stop", "start"], _windows.Steps);
     Assert.Single(Settings.Load(_data.SettingsFile).Assignments);
     Assert.IsType<ParentAction.Lock>((await ReadRules())["ana-phone"].Action);
-    Assert.Equal("The last read at 2026-12-25 17:52 worked.", _reader.Status(Zagreb));
+    Assert.Equal("The last read at 2026-12-25 17:52 worked.", _reader.Status(Used));
   }
 
   [Fact]
   public void TheUsedTime_IsShown_AsTheDeciderHasSavedIt()
   {
-    var settings = new Settings { TimeZone = Zagreb.Id, Assignments = [AnasPhone with { Enabled = true }] };
+    var settings = new Settings { TimeZone = Zagreb.Id, UseFamilyLink = true, Assignments = [AnasPhone with { Enabled = true }] };
     Report(rules: new() { DailyLimits = new Dictionary<DayOfWeek, int> { [DayOfWeek.Friday] = 120 } });
     Assert.Equal("Now for kid: allowed until the time for today is used up. 0 of 120 minutes are used today.", _reader.Describe(settings)[0]);
     Assert.True(_reader.FindState(settings, settings.Assignments[0]).IsAllowed);
@@ -107,7 +109,7 @@ public sealed class InstalledReaderTests : IDisposable
   [Fact]
   public void WhatWouldApply_CountsTheUsedTime_AlsoWhileTheRulesAreDisabled()
   {
-    var settings = new Settings { TimeZone = Zagreb.Id, Assignments = [AnasPhone] };
+    var settings = new Settings { TimeZone = Zagreb.Id, UseFamilyLink = true, Assignments = [AnasPhone] };
     Report(rules: new() { DailyLimits = new Dictionary<DayOfWeek, int> { [DayOfWeek.Friday] = 120 } });
     new DeciderFile(_data.DeciderFile).Save([new(AnasPhone.Account.Id, new(2026, 12, 25), 90 * 60, null, true)]);
 
@@ -136,10 +138,10 @@ public sealed class InstalledReaderTests : IDisposable
   public async Task AReaderThatDoesNotReport_IsNotWaitedForForever()
   {
     Report();
-    _reader.Change(_ => new() { TimeZone = Zagreb.Id });
+    _reader.Change(_ => Used);
 
     Assert.Contains("has not reported within 2 minutes", (await Assert.ThrowsAsync<FamilyLinkException>(ReadRules)).Message, StringComparison.Ordinal);
-    Assert.Equal("The reader is running, and has not reported yet.", _reader.Status(Zagreb));
+    Assert.Equal("The reader is running, and has not reported yet.", _reader.Status(Used));
   }
 
   [Fact]
@@ -147,7 +149,7 @@ public sealed class InstalledReaderTests : IDisposable
   {
     Report(ofAna: new(ReadProblem.NotUnderstood, "Family Link has changed."));
     Assert.Equal("Family Link has changed.", (await Assert.ThrowsAsync<FamilyLinkException>(ReadRules)).Message);
-    Assert.EndsWith("failed. Family Link has changed.", _reader.Status(Zagreb), StringComparison.Ordinal);
+    Assert.EndsWith("failed. Family Link has changed.", _reader.Status(Used), StringComparison.Ordinal);
 
     // Only missing, as when Family Link is read directly.
     Report(ofAna: ReadFailure.DeviceIsGone);
@@ -161,7 +163,7 @@ public sealed class InstalledReaderTests : IDisposable
     Assert.Empty(_windows.Steps);
 
     _windows.IsRunning = false;
-    Assert.StartsWith("The reader is not running.", _reader.Status(Zagreb), StringComparison.Ordinal);
+    Assert.StartsWith("The reader is not running.", _reader.Status(Used), StringComparison.Ordinal);
     Assert.Null(_reader.EnsureRunning());
     Assert.True(_windows.IsRunning);
   }
@@ -171,7 +173,7 @@ public sealed class InstalledReaderTests : IDisposable
   public async Task WithABrokenReader_TheLastReadStillCounts_AndMoreTimeCanBeSaved()
   {
     Report(rules: new() { Action = new ParentAction.Lock(At(12)) });
-    var settings = new Settings { TimeZone = Zagreb.Id, Assignments = [AnasPhone] };
+    var settings = new Settings { TimeZone = Zagreb.Id, UseFamilyLink = true, Assignments = [AnasPhone] };
     _windows.IsRunning = false;
     _windows.FailsAt = "start";
 
@@ -190,7 +192,7 @@ public sealed class InstalledReaderTests : IDisposable
   [Fact]
   public void TheEndOfAGracePeriod_IsKnown_WhenOneRuns()
   {
-    var settings = new Settings { TimeZone = Zagreb.Id, Assignments = [AnasPhone, IvosPhone] };
+    var settings = new Settings { TimeZone = Zagreb.Id, UseFamilyLink = true, Assignments = [AnasPhone, IvosPhone] };
     Assert.Null(_reader.FindGraceEnd(settings));
     Report();
     Assert.Null(_reader.FindGraceEnd(settings));

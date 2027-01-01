@@ -19,7 +19,7 @@ public sealed class ReaderLoopTests : IDisposable
   private async Task Run(DateTimeOffset end, params Assignment[] assignments)
   {
     using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-    var settings = new Settings { TimeZone = Zagreb.Id, Assignments = assignments };
+    var settings = new Settings { UseFamilyLink = true, TimeZone = Zagreb.Id, Assignments = assignments };
     await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
       new ReaderLoop(settings, _reader, LastRules, Family, _log).RunAsync(new FakeTime(At(18), end, stop), stop.Token));
   }
@@ -130,5 +130,37 @@ public sealed class ReaderLoopTests : IDisposable
 
   [Fact]
   public void AssignmentsWithoutATimeZone_CannotBeFollowed() =>
-    Assert.Throws<SettingsException>(() => new ReaderLoop(new() { Assignments = [AnasPhone] }, _reader, LastRules, Family, _log));
+    Assert.Throws<SettingsException>(() => new ReaderLoop(new() { UseFamilyLink = true, Assignments = [AnasPhone] }, _reader, LastRules, Family, _log));
+
+  /// <summary>Before a sign-in there is nothing to read, and after one was given up, nothing about the family may stay.</summary>
+  [Fact]
+  public async Task WithoutFamilyLink_ItOpensNoBrowser_AndForgetsWhatItKnew()
+  {
+    await Run(At(18), AnasPhone);
+    _log.Lines.Clear();
+    using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+    var rests = ReaderLoop.RunAsync(new() { TimeZone = Zagreb.Id, Assignments = [OnPc] }, () => throw new InvalidOperationException("It wants to read."),
+      LastRules, Family, _log, new FakeTime(At(19), At(20), stop), stop.Token);
+
+    Assert.False(rests.IsCompleted);
+    await stop.CancelAsync();
+    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rests);
+    Assert.Null(Family.Load());
+    Assert.Equal((At(19), null, 0), (LastRules.Read()!.At, LastRules.Read()!.General, LastRules.Read()!.Known.Count));
+    Assert.Equal((LogLevel.Information, "Family Link is not used, so there is nothing to read."), Assert.Single(_log.Lines));
+  }
+
+  /// <summary>It opens one as soon as there is something to read, and closes it at the end.</summary>
+  [Fact]
+  public async Task WithFamilyLink_ItReads()
+  {
+    using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ReaderLoop.RunAsync(new() { UseFamilyLink = true, TimeZone = Zagreb.Id, Assignments = [AnasPhone, OnPc with { Account = IvosPhone.Account }] },
+      () => _reader, LastRules, Family, _log, new FakeTime(At(18), At(18, 1), stop), stop.Token));
+
+    // An account that follows nobody is none of its business.
+    Assert.Equal(["child-ana"], _reader.Reads);
+    Assert.Single(LastRules.Read()!.Known);
+  }
 }

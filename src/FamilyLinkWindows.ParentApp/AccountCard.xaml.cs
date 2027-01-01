@@ -13,9 +13,6 @@ internal sealed partial class AccountCard : UserControl
   private readonly Button _switch = new();
   private ParentAccount? _account;
 
-  /// <summary>Whether the boxes are filled, and not clicked.</summary>
-  private bool _isLoading;
-
   public AccountCard(ManageWindow window, ParentControl control, string id)
   {
     (_window, _control, _id) = (window, control, id);
@@ -41,15 +38,12 @@ internal sealed partial class AccountCard : UserControl
         _control.SetEnabled(_id, enable);
       }
     });
-    OnClick(ParentLock, (e, isOn) => e with { ParentLock = isOn });
-    OnClick(Bedtime, (e, isOn) => e with { Bedtime = isOn });
-    OnClick(SchoolTime, (e, isOn) => e with { SchoolTime = isOn });
-    OnClick(DailyLimit, (e, isOn) => e with { DailyLimit = isOn });
     SaveFollow.Click += async (_, _) =>
     {
-      if (Follow.Chosen is var (child, device))
+      if (Follow.Chosen is { } device)
       {
-        await _window.Do("Saving, and reading the rules of that device...", Run(() => _control.Follow(_id, child, device)));
+        var usesEverything = _control.FindQuestionToFollow(_id) is { } question && _window.Agrees(question);
+        await _window.Do("Saving, and reading the rules of that device...", Run(() => _control.Follow(_id, device, usesEverything)));
       }
     };
     Remove.Click += async (_, _) =>
@@ -65,15 +59,6 @@ internal sealed partial class AccountCard : UserControl
   {
     work();
     return Task.CompletedTask;
-  };
-
-  private void OnClick(CheckBox box, Func<Enforcement, bool, Enforcement> change) => box.Click += (_, _) =>
-  {
-    var isOn = box.IsChecked == true;
-    if (!_isLoading)
-    {
-      _window.Do(() => _control.SetEnforcement(_id, e => change(e, isOn)));
-    }
   };
 
   public void Show(ParentAccount account, DateTimeOffset now)
@@ -96,10 +81,6 @@ internal sealed partial class AccountCard : UserControl
     {
       return;
     }
-    _isLoading = true;
-    (ParentLock.IsChecked, Bedtime.IsChecked, SchoolTime.IsChecked, DailyLimit.IsChecked) =
-      (assignment.Enforce.ParentLock, assignment.Enforce.Bedtime, assignment.Enforce.SchoolTime, assignment.Enforce.DailyLimit);
-    _isLoading = false;
     Follow.Load(children ?? [], assignment);
     // The devices are only known after a read, but removing always works.
     (Follow.Visibility, SaveFollow.Visibility) = (Look.If(children is { Count: > 0 }), Look.If(children is { Count: > 0 }));

@@ -1,3 +1,4 @@
+using FamilyLink.Core;
 using FamilyLink.Reader;
 
 namespace FamilyLinkWindows.Tests;
@@ -20,17 +21,25 @@ public sealed class SettingsTests : IDisposable
     Assert.Equal(BrowserKind.Edge, settings.Browser);
   }
 
-  /// <summary>Parents change the switches in this file until there is an app for it, so its form must not change.</summary>
+  /// <summary>Parents can change this file by hand, and every installed version has to understand it, so its form must not change.</summary>
   [Fact]
   public void TheFile_CanBeReadAndChangedByHand()
   {
-    new Settings { TimeZone = "Europe/Zagreb", Assignments = [Samples.AnasPhone with { Child = new("child-ana", "Šime") }] }.Save(File);
+    var kid = Samples.OnPc.WithSource(RuleKind.SchoolTime, Source.Off).WithSource(RuleKind.DailyLimit, Source.FamilyLink);
+    new Settings
+    {
+      TimeZone = "Europe/Zagreb",
+      UseFamilyLink = true,
+      Assignments = [kid with { Follows = new(new("child-ana", "Šime"), new("ana-phone", "Phone 1")), ParentAction = new ParentAction.Lock(new(2026, 12, 25, 18, 0, 0, TimeSpan.Zero)) }],
+    }.Save(File);
 
     Assert.Equal("""
       {
+        "useFamilyLink": true,
         "readEveryMinutes": 5,
         "browser": "edge",
         "timeZone": "Europe/Zagreb",
+        "dayBegins": "06:00:00",
         "gracePeriod": {
           "offlineHours": 24,
           "needsParentHours": 24,
@@ -55,22 +64,35 @@ public sealed class SettingsTests : IDisposable
               "id": "S-1-5-21-1-1-1-1001",
               "name": "kid"
             },
-            "child": {
-              "id": "child-ana",
-              "name": "Šime"
-            },
-            "followedDevice": {
-              "id": "ana-phone",
-              "name": "Phone 1"
+            "follows": {
+              "child": {
+                "id": "child-ana",
+                "name": "Šime"
+              },
+              "device": {
+                "id": "ana-phone",
+                "name": "Phone 1"
+              }
             },
             "enabled": false,
-            "extraTime": null,
-            "enforce": {
-              "parentLock": true,
-              "bedtime": true,
-              "schoolTime": false,
-              "dailyLimit": true
-            }
+            "bedtime": {
+              "source": "pc",
+              "onPc": "daily 21:30-07:00"
+            },
+            "schoolTime": {
+              "source": "off",
+              "onPc": "none"
+            },
+            "dailyLimit": {
+              "source": "familyLink",
+              "onPc": "daily 2h"
+            },
+            "familyLinkActions": false,
+            "parentAction": {
+              "kind": "lock",
+              "at": "2026-12-25T18:00:00+00:00"
+            },
+            "extraTime": null
           }
         ],
         "parents": null
@@ -81,9 +103,9 @@ public sealed class SettingsTests : IDisposable
   [Fact]
   public void WhatIsSaved_IsLoadedAgain()
   {
-    var assignment = Samples.AnasPhone with { Enforce = new() { SchoolTime = true, Bedtime = false }, Enabled = true, ExtraTime = new(Samples.At(18), Samples.At(20)) };
+    var assignment = Samples.AnasPhone.WithSource(RuleKind.Bedtime, Source.Pc).WithOnPc(RuleKind.Bedtime, "sun-thu 21:00-07:00, sat 23:00-09:00").WithOnPc(RuleKind.DailyLimit, "mon 0m, fri 1h 30m") with { Enabled = true, ParentAction = new ParentAction.Unlock(Samples.At(17)), ExtraTime = new(Samples.At(18), Samples.At(20)) };
     new Settings().Save(File);
-    new Settings { ReadEveryMinutes = 1, Browser = BrowserKind.Chrome, Assignments = [assignment] }.Save(File);
+    new Settings { ReadEveryMinutes = 1, Browser = BrowserKind.Chrome, UseFamilyLink = true, Assignments = [assignment] }.Save(File);
 
     var settings = Settings.Load(File);
 
@@ -101,6 +123,7 @@ public sealed class SettingsTests : IDisposable
   [InlineData("""{ "readEveryMinutes": 0 }""")]
   [InlineData("""{ "readEveryMinutes": "5" }""")]
   [InlineData("""{ "browser": "firefox" }""")]
+  [InlineData("""{ "dayBegins": "morning" }""")]
   [InlineData("""{ "assignments": null }""")]
   [InlineData("""{ "timeZone": "Zagreb" }""")]
   [InlineData("""{ "gracePeriod": null }""")]
@@ -120,10 +143,18 @@ public sealed class SettingsTests : IDisposable
   [InlineData("""{ "timing": { "askForParentEveryMinutes": 0 } }""")]
   [InlineData("""{ "timing": { "pauseAfterMinutes": 0 } }""")]
   [InlineData("""{ "timing": { "pauseAfterMinutes": 1441 } }""")]
-  [InlineData("""{ "assignments": [{ "child": { "id": "1", "name": "Ana" } }] }""")]
+  [InlineData("""{ "assignments": [{ "follows": null }] }""")]
+  [InlineData("""{ "assignments": [{ "account": { "id": "1", "name": "kid" }, "follows": { "child": { "id": "1", "name": "Ana" } } }] }""")]
+  [InlineData("""{ "assignments": [{ "account": { "id": "1", "name": "kid" }, "bedtime": { "source": "phone" } }] }""")]
+  [InlineData("""{ "assignments": [{ "account": { "id": "1", "name": "kid" }, "bedtime": { "onPc": "daily 21:00" } }] }""")]
+  [InlineData("""{ "assignments": [{ "account": { "id": "1", "name": "kid" }, "dailyLimit": { "onPc": 120 } }] }""")]
+  [InlineData("""{ "assignments": [{ "account": { "id": "1", "name": "kid" }, "parentAction": { "kind": "sleep", "at": "2026-12-25T18:00:00Z" } }] }""")]
+  // It takes something from Family Link, without a device to follow, or without a sign-in.
+  [InlineData("""{ "useFamilyLink": true, "assignments": [{ "account": { "id": "1", "name": "kid" }, "bedtime": { "source": "familyLink" } }] }""")]
+  [InlineData("""{ "assignments": [{ "account": { "id": "1", "name": "kid" }, "follows": { "child": { "id": "1", "name": "Ana" }, "device": { "id": "1", "name": "Phone" } }, "familyLinkActions": true }] }""")]
   // Its end is before its beginning, or is more than two days later.
-  [InlineData("""{ "assignments": [{ "account": { "id": "1", "name": "kid" }, "child": { "id": "1", "name": "Ana" }, "followedDevice": { "id": "1", "name": "Phone" }, "extraTime": { "givenAt": "2026-12-25T18:00:00Z", "until": "2026-12-25T17:00:00Z" } }] }""")]
-  [InlineData("""{ "assignments": [{ "account": { "id": "1", "name": "kid" }, "child": { "id": "1", "name": "Ana" }, "followedDevice": { "id": "1", "name": "Phone" }, "extraTime": { "givenAt": "2026-12-25T18:00:00Z", "until": "2026-12-27T18:00:01Z" } }] }""")]
+  [InlineData("""{ "assignments": [{ "account": { "id": "1", "name": "kid" }, "extraTime": { "givenAt": "2026-12-25T18:00:00Z", "until": "2026-12-25T17:00:00Z" } }] }""")]
+  [InlineData("""{ "assignments": [{ "account": { "id": "1", "name": "kid" }, "extraTime": { "givenAt": "2026-12-25T18:00:00Z", "until": "2026-12-27T18:00:01Z" } }] }""")]
   public void AFileThatMakesNoSense_IsRefused(string text)
   {
     System.IO.File.WriteAllText(File, text);
@@ -132,13 +163,53 @@ public sealed class SettingsTests : IDisposable
     Assert.Equal(text, System.IO.File.ReadAllText(File));
   }
 
-  /// <summary>From when <c>enabled</c> had another name. Ignoring it would switch the rules off without a word.</summary>
-  [Fact]
-  public void AFileFromAnOlderVersion_IsRefused_AndNamesTheReason()
+  /// <summary>From when everything came from Family Link. Ignoring what is not known any more would drop the rules without a word.</summary>
+  [Theory]
+  [InlineData("\"followedDevice\": { \"id\": \"1\", \"name\": \"Phone\" }")]
+  [InlineData("\"enforce\": { \"bedtime\": true }")]
+  public void AFileFromAnOlderVersion_IsRefused_AndSaysWhatToDo(string old)
   {
-    System.IO.File.WriteAllText(File, """{ "assignments": [{ "account": { "id": "1", "name": "kid" }, "child": { "id": "1", "name": "Ana" }, "followedDevice": { "id": "1", "name": "Phone" }, "lock": true }] }""");
+    System.IO.File.WriteAllText(File, $$"""{ "assignments": [{ "account": { "id": "1", "name": "kid" }, {{old}} }] }""");
 
-    Assert.Contains("'lock'", Assert.Throws<SettingsException>(() => Settings.Load(File)).Message, StringComparison.Ordinal);
+    var problem = Assert.Throws<SettingsException>(() => Settings.Load(File)).Message;
+
+    Assert.Contains(File, problem, StringComparison.Ordinal);
+    Assert.Contains("Delete this file, and set everything up again.", problem, StringComparison.Ordinal);
+  }
+
+  /// <summary>A name that is not known is a typing mistake, and no reason to start over.</summary>
+  [Fact]
+  public void AnUnknownName_IsNamed()
+  {
+    System.IO.File.WriteAllText(File, """{ "assignments": [{ "account": { "id": "1", "name": "kid" }, "bedtimes": {} }] }""");
+
+    Assert.Contains("'bedtimes'", Assert.Throws<SettingsException>(() => Settings.Load(File)).Message, StringComparison.Ordinal);
+  }
+
+  /// <summary>Bonus time can only be given in Family Link, but it stays when an account stops following a device.</summary>
+  [Fact]
+  public void EveryKindOfLockOrUnlock_CanBeKept()
+  {
+    foreach (var action in new ParentAction[] { new ParentAction.Lock(Samples.At(18)), new ParentAction.Unlock(Samples.At(18)), new ParentAction.Bonus(Samples.At(18), TimeSpan.FromMinutes(30)) })
+    {
+      var kid = RuleChanges.StopFollowing(Samples.AnasPhone, new() { Action = action }, _ => false);
+      new Settings { Assignments = [kid] }.Save(File);
+
+      Assert.Equal(action, Assert.Single(Settings.Load(File).Assignments).ParentAction);
+    }
+  }
+
+  /// <summary>A new account restricts nothing, and asks for nothing that only Family Link has.</summary>
+  [Fact]
+  public void ANewAccount_HasThePCAsTheSourceOfEverything()
+  {
+    var added = new Assignment(Samples.AnasPhone.Account);
+
+    Assert.All(Enum.GetValues<RuleKind>(), r => Assert.Equal((Source.Pc, WeekText.None), (added.SourceOf(r), added.OnPc(r))));
+    Assert.Equal((false, false, false), (added.Enabled, added.TakesFromFamilyLink, added.HasRules));
+    Assert.True(Samples.OnPc.HasRules);
+    new Settings { Assignments = [added] }.Save(File);
+    Assert.Equal([added], Settings.Load(File).Assignments);
   }
 
   [Fact]
@@ -172,7 +243,7 @@ public sealed class SettingsTests : IDisposable
   /// <summary>Otherwise it would be up to chance which of the two rules apply.</summary>
   [Fact]
   public void AnAccount_CanOnlyBeSetUpOnce() =>
-    Assert.Throws<SettingsException>(() => new Settings { Assignments = [Samples.AnasPhone, Samples.AnasPhone with { Child = new("child-ivo", "Ivo") }] }.Save(File));
+    Assert.Throws<SettingsException>(() => new Settings { UseFamilyLink = true, Assignments = [Samples.AnasPhone, Samples.OnPc] }.Save(File));
 
   private static readonly Named Parent = new("S-1-5-21-1-1-1-1000", "parent");
 
@@ -188,7 +259,7 @@ public sealed class SettingsTests : IDisposable
   [Fact]
   public void TheParentsApp_CanBeGivenAndTakenAway()
   {
-    var settings = new Settings { Assignments = [Samples.AnasPhone] }.SetParent(Parent, true).SetParent(Parent with { Id = Parent.Id.ToLowerInvariant() }, true);
+    var settings = new Settings { UseFamilyLink = true, Assignments = [Samples.AnasPhone] }.SetParent(Parent, true).SetParent(Parent with { Id = Parent.Id.ToLowerInvariant() }, true);
     settings.Save(File);
 
     Assert.Equal(Parent.Name, Assert.Single(Settings.Load(File).Parents!).Name);
@@ -200,7 +271,7 @@ public sealed class SettingsTests : IDisposable
   [Fact]
   public void AnAccountOfAChild_NeverGetsTheParentsApp()
   {
-    var settings = new Settings { Assignments = [Samples.AnasPhone] };
+    var settings = new Settings { UseFamilyLink = true, Assignments = [Samples.AnasPhone] };
 
     Assert.Empty(settings.SetParent(Samples.AnasPhone.Account, true).Parents!);
     Assert.Empty(new Settings().SetParent(Samples.AnasPhone.Account, true).Add(Samples.AnasPhone).Parents!);
@@ -212,7 +283,7 @@ public sealed class SettingsTests : IDisposable
   [Fact]
   public void AChange_KeepsWhatSomebodyElseHasChanged()
   {
-    new Settings { Assignments = [Samples.AnasPhone, Samples.IvosPhone] }.Save(File);
+    new Settings { UseFamilyLink = true, Assignments = [Samples.AnasPhone, Samples.IvosPhone] }.Save(File);
     var seen = Settings.Load(File);
     Settings.Change(File, s => s with { ReadEveryMinutes = 9 });
     Settings.Change(File, s => s.With(Samples.IvosPhone.Account.Id, a => a with { Enabled = true }));

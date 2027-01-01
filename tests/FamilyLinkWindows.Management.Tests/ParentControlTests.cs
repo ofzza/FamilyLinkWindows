@@ -26,7 +26,7 @@ public sealed class ParentControlTests : IDisposable
     _data = DataDirectory.OfReader(_root, _root);
     var time = new FakeTime(At(18), At(20), _stop);
     _control = new(_data, new InstalledReader(_data, _windows, _windows, time), new FakeAccounts(), time, Parent.Id.ToLowerInvariant());
-    new Settings { TimeZone = Zagreb.Id, Assignments = [AnasPhone with { Enabled = true }] }.Save(_data.SettingsFile);
+    new Settings { TimeZone = Zagreb.Id, UseFamilyLink = true, Assignments = [AnasPhone with { Enabled = true }] }.Save(_data.SettingsFile);
     new DeciderFile(_data.DeciderFile).Save([new(Kid, default, 0, null, true)]);
     Report(Weekly);
   }
@@ -122,21 +122,11 @@ public sealed class ParentControlTests : IDisposable
   [Fact]
   public void TheRules_CannotBeEnabledForWhoeverIsAtThePC()
   {
-    new Settings { TimeZone = Zagreb.Id, Assignments = [AnasPhone with { Account = new(Parent.Id, Parent.Name) }] }.Save(_data.SettingsFile);
+    new Settings { TimeZone = Zagreb.Id, UseFamilyLink = true, Assignments = [AnasPhone with { Account = new(Parent.Id, Parent.Name) }] }.Save(_data.SettingsFile);
 
     Assert.True(_control.FindObjectionToEnable(Parent.Id)!.IsRefused);
     Assert.Throws<SettingsException>(() => _control.SetEnabled(Parent.Id, true));
     Assert.False(Saved.Assignments[0].Enabled);
-  }
-
-  [Fact]
-  public void WhichRestrictionsApply_CanBeChosen()
-  {
-    _control.SetEnforcement(Kid, e => e with { Bedtime = false });
-
-    Assert.Equal(new() { Bedtime = false }, SavedKid.Enforce);
-    Assert.Null(_control.FindState().Accounts[0].State.LocksAt);
-    Assert.Empty(_windows.Steps);
   }
 
   /// <summary>The reader has to know whom to read, so it starts again.</summary>
@@ -148,10 +138,11 @@ public sealed class ParentControlTests : IDisposable
     var ivo = _control.FindFreeAccounts()[0];
     Assert.Null(ParentControl.FindObjectionToAdd(ivo));
 
-    _control.Add(ivo, FakeReader.Ivo, FakeReader.Ivo.Devices[0], Zagreb);
-    Assert.Equal(IvosPhone, Saved.Assignments[1]);
-    _control.Follow(ivo.Id, FakeReader.Ana, FakeReader.Ana.Devices[1]);
-    Assert.Equal((new("child-ana", "Ana"), new("ana-tablet", "Tablet 2")), (Saved.Assignments[1].Child, Saved.Assignments[1].FollowedDevice));
+    _control.Add(ivo, IvosPhone.Follows!, usesEverything: true, Zagreb);
+    Assert.Equal(IvosPhone.WithSource(RuleKind.SchoolTime, Source.FamilyLink), Saved.Assignments[1]);
+    var tablet = new Followed(new("child-ana", "Ana"), new("ana-tablet", "Tablet 2"));
+    _control.Follow(ivo.Id, tablet, usesEverything: false);
+    Assert.Equal((tablet, Source.FamilyLink), (Saved.Assignments[1].Follows!, Saved.Assignments[1].Bedtime.Source));
     _control.Remove(ivo.Id);
     Assert.Equal("kid", Assert.Single(Saved.Assignments).Account.Name);
 
@@ -196,7 +187,7 @@ public sealed class ParentControlTests : IDisposable
     Assert.True(_control.HasNoParent);
     _control.SetParent(ivo, true);
     Assert.False(_control.HasNoParent);
-    _control.Add(ivo, FakeReader.Ivo, FakeReader.Ivo.Devices[0], Zagreb);
+    _control.Add(ivo, IvosPhone.Follows!, usesEverything: false, Zagreb);
     Assert.True(_control.HasNoParent);
   }
 
@@ -204,11 +195,17 @@ public sealed class ParentControlTests : IDisposable
   public void TheForm_OnlyStartsTheReaderAgain_ForAnotherTimeZone()
   {
     var form = SettingsForm.From(Saved);
-    Assert.Equal(new(Zagreb.Id, "24", "24", "15, 5, 1", "5"), form);
+    Assert.Equal(new(Zagreb.Id, "24", "24", "15, 5, 1", "5", "06:00"), form);
 
     _control.Save(form with { OfflineHours = " 48 ", NeedsParentHours = "", WarnMinutesBefore = "1;10 30,10", PauseAfterMinutes = "" });
     Assert.Equal((48, null, null), (Saved.GracePeriod.OfflineHours, Saved.GracePeriod.NeedsParentHours, Saved.Timing.PauseAfterMinutes));
     Assert.Equal([30, 10, 1], Saved.Timing.WarnMinutesBefore);
+    _control.Save(form with { OfflineHours = "none", WarnMinutesBefore = "None", DayBegins = "4:30" });
+    Assert.Equal((null, new(4, 30)), (Saved.GracePeriod.OfflineHours, Saved.DayBegins));
+    Assert.Empty(Saved.Timing.WarnMinutesBefore);
+    // A form without that field leaves it alone.
+    _control.Save(form with { DayBegins = null });
+    Assert.Equal(new(4, 30), Saved.DayBegins);
     Assert.Empty(_windows.Steps);
 
     _control.Save(form with { TimeZone = "UTC" });
@@ -217,6 +214,8 @@ public sealed class ParentControlTests : IDisposable
   }
 
   [Theory]
+  [InlineData("24", "24", "15", "5", "The time at which a day begins", "morning")]
+  [InlineData("24", "24", "15", "5", "The time at which a day begins", "24:00")]
   [InlineData("x", "24", "15", "5", "The hours without a connection")]
   [InlineData("24", "-1", "15", "5", "The hours while a parent is needed")]
   [InlineData("24", "9000", "15", "5", "The hours while a parent is needed")]
@@ -225,14 +224,27 @@ public sealed class ParentControlTests : IDisposable
   [InlineData("24", "24", "1 2 3 4 5 6 7 8 9 10 11", "5", "The warnings")]
   [InlineData("24", "24", "15", "0", "The minutes until the count pauses")]
   [InlineData("24", "24", "15", "1.5", "The minutes until the count pauses")]
-  public void AFormThatCannotBeUsed_NamesTheField_AndChangesNothing(string offline, string needsParent, string warnings, string pause, string expected)
+  public void AFormThatCannotBeUsed_NamesTheField_AndChangesNothing(string offline, string needsParent, string warnings, string pause, string expected, string? dayBegins = null)
   {
     var before = File.ReadAllText(_data.SettingsFile);
 
-    var problem = Assert.Throws<SettingsException>(() => _control.Save(new(Zagreb.Id, offline, needsParent, warnings, pause)));
+    var problem = Assert.Throws<SettingsException>(() => _control.Save(new(Zagreb.Id, offline, needsParent, warnings, pause, dayBegins)));
 
     Assert.StartsWith(expected, problem.Message, StringComparison.Ordinal);
     Assert.Equal(before, File.ReadAllText(_data.SettingsFile));
+  }
+
+  /// <summary>It is only asked once. Another device must not change where the rules come from.</summary>
+  [Fact]
+  public void WhetherToUseEverything_IsOnlyAsked_WhenNothingComesFromFamilyLink()
+  {
+    Assert.Null(_control.FindQuestionToFollow(Kid));
+    Settings.Change(_data.SettingsFile, s => s with { Assignments = [OnPc] });
+
+    var question = _control.FindQuestionToFollow(Kid)!;
+
+    Assert.False(question.IsRefused);
+    Assert.All(["bedtime", "school time", "daily limit", "bonus time"], part => Assert.Contains(part, question.Text, StringComparison.Ordinal));
   }
 
   [Fact]

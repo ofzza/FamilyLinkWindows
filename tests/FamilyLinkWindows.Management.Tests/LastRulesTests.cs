@@ -65,10 +65,11 @@ public sealed class LastRulesTests : IDisposable
     KnownRules? Load(Assignment assignment) => new LastRules(Path).Read()!.FindKnown(assignment);
 
     Assert.Null(Load(Kid with { Account = new("S-1-5-21-1-1-1-1009", "kid") }));
-    Assert.Null(Load(Kid with { Child = new("child-ivo", "Ana") }));
-    Assert.Null(Load(Kid with { FollowedDevice = new("ana-tablet", "Phone 1") }));
-    // A new name or another switch does not make it somebody else.
-    Assert.NotNull(Load(Kid with { Account = Kid.Account with { Name = "ana" }, Enforce = new() { Bedtime = false } }));
+    Assert.Null(Load(Kid with { Follows = Kid.Follows! with { Child = new("child-ivo", "Ana") } }));
+    Assert.Null(Load(Kid with { Follows = Kid.Follows! with { Device = new("ana-tablet", "Phone 1") } }));
+    Assert.Null(Load(Samples.OnPc));
+    // A new name or another source does not make it somebody else.
+    Assert.NotNull(Load((Kid with { Account = Kid.Account with { Name = "ana" } }).WithSource(RuleKind.Bedtime, Source.Off)));
   }
 
   [Fact]
@@ -111,7 +112,7 @@ public sealed class LastRulesTests : IDisposable
 
     Assert.Equal(At(19), report.At);
     Assert.Equal(failure, report.FindFailure(Kid));
-    Assert.Null(report.FindFailure(Kid with { FollowedDevice = new("ana-tablet", "Tablet 2") }));
+    Assert.Null(report.FindFailure(Kid with { Follows = Kid.Follows! with { Device = new("ana-tablet", "Tablet 2") } }));
   }
 
   /// <summary>A reader that lost its file must not make the decider forget the rules too.</summary>

@@ -1,3 +1,4 @@
+using FamilyLink.Core;
 using FamilyLink.Reader;
 using Microsoft.Extensions.Logging;
 
@@ -27,6 +28,38 @@ internal sealed class ReaderLoop(Settings settings, IFamilyLinkReader reader, La
   private string? _reported;
 
   private bool _cannotSave;
+
+  /// <summary>
+  /// Reads for as long as the program runs. Before a parent has signed in, and after one has stopped using Family Link, it
+  /// rests: it opens no browser, and keeps nothing about the family.
+  /// </summary>
+  /// <param name="settings">Whether to read, and whom to follow.</param>
+  /// <param name="open">Makes what reads Family Link. Only called when it is used.</param>
+  /// <param name="lastRules">Where the rules go.</param>
+  /// <param name="family">Where the children and their devices go.</param>
+  /// <param name="log">Where to report changes.</param>
+  /// <param name="time">The clock.</param>
+  /// <param name="cancellationToken">Ends it.</param>
+  public static async Task RunAsync(Settings settings, Func<IFamilyLinkReader> open, LastRules lastRules, FamilyFile family, ILogger log, TimeProvider time, CancellationToken cancellationToken)
+  {
+    if (!settings.UseFamilyLink)
+    {
+      log.LogInformation("Family Link is not used, so there is nothing to read.");
+      try
+      {
+        family.Delete();
+        lastRules.Save(new Dictionary<Assignment, KnownRules>(), new(time.GetUtcNow(), null, new Dictionary<Assignment, ReadFailure>()));
+      }
+      catch (Exception e) when (e is SettingsException or IOException or UnauthorizedAccessException)
+      {
+        log.LogError("What was read before cannot be deleted: {Problem}", e.Message);
+      }
+      // Changing that starts the reader again.
+      await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+    }
+    await using var reader = open();
+    await new ReaderLoop(settings, reader, lastRules, family, log).RunAsync(time, cancellationToken);
+  }
 
   public async Task RunAsync(TimeProvider time, CancellationToken cancellationToken)
   {

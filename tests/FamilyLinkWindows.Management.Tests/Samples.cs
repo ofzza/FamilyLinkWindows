@@ -7,8 +7,18 @@ namespace FamilyLinkWindows.Tests;
 internal static class Samples
 {
   public static readonly TimeZoneInfo Zagreb = TimeZoneInfo.FindSystemTimeZoneById("Europe/Zagreb");
-  public static readonly Assignment AnasPhone = new(new("S-1-5-21-1-1-1-1001", "kid"), new("child-ana", "Ana"), new("ana-phone", "Phone 1"));
-  public static readonly Assignment IvosPhone = new(new("S-1-5-21-1-1-1-1002", "ivo"), new("child-ivo", "Ivo"), new("ivo-phone", "Phone 3"));
+
+  /// <summary>Everything comes from Family Link, except school time, which is off.</summary>
+  public static readonly Assignment AnasPhone = Follow("S-1-5-21-1-1-1-1001", "kid", new("child-ana", "Ana"), new("ana-phone", "Phone 1"));
+
+  /// <inheritdoc cref="AnasPhone"/>
+  public static readonly Assignment IvosPhone = Follow("S-1-5-21-1-1-1-1002", "ivo", new("child-ivo", "Ivo"), new("ivo-phone", "Phone 3"));
+
+  /// <summary>Without Family Link: bedtime from 21:30 to 07:00, and two hours on every day.</summary>
+  public static readonly Assignment OnPc = new Assignment(AnasPhone.Account).WithOnPc(RuleKind.Bedtime, "daily 21:30-07:00").WithOnPc(RuleKind.DailyLimit, "daily 2h");
+
+  private static Assignment Follow(string id, string name, Named child, Named device) =>
+    RuleChanges.Follow(new(new(id, name)), new(child, device), usesEverything: true).WithSource(RuleKind.SchoolTime, Source.Off);
 
   /// <summary>Bedtime on every day from 21:30 to 07:00, and school time from 08:00 to 13:00.</summary>
   public static readonly ScreenTimeRules Weekly = new()

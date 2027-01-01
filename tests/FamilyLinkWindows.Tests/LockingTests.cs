@@ -259,7 +259,7 @@ public sealed class LockingTests : IDisposable
     Assert.Equal([1], _sessions.Disconnected);
   }
 
-  private static readonly Settings Locking = new() { TimeZone = Zagreb.Id, Assignments = [AnasPhone with { Enabled = true }, IvosPhone] };
+  private static readonly Settings Locking = new() { TimeZone = Zagreb.Id, UseFamilyLink = true, Assignments = [AnasPhone with { Enabled = true }, IvosPhone] };
 
   /// <summary>Leaves what the reader would.</summary>
   private void Report(DateTimeOffset at, ScreenTimeRules rules, DateTimeOffset? failingSince = null) => new LastRules(_data.LastRulesFile).Save(

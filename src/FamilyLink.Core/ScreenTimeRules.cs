@@ -19,6 +19,9 @@ public abstract record ParentAction
 {
   private ParentAction() { }
 
+  /// <summary>When it was done. Only the newest action counts.</summary>
+  public abstract DateTimeOffset At { get; init; }
+
   public sealed record Lock(DateTimeOffset At) : ParentAction;
 
   /// <summary>Lifts the restrictions that were already in force at that moment, not later ones.</summary>

@@ -95,7 +95,7 @@ internal sealed partial class ChildrenPage : UserControl
 
   private async Task AddAsync()
   {
-    if (Account.SelectedItem is not Choice { Account: var account } || Follow.Chosen is not var (child, device))
+    if (Account.SelectedItem is not Choice { Account: var account } || Follow.Chosen is not { } device)
     {
       _window.Do(() => throw new SettingsException("Choose the Windows account, the child and the device first."));
       return;
@@ -104,11 +104,12 @@ internal sealed partial class ChildrenPage : UserControl
     {
       return;
     }
+    var usesEverything = _window.Agrees(new(IsRefused: false, RuleChanges.UseEverythingQuestion(account.Name)));
     var timeZone = _control.Load().FindTimeZone() ?? (TimeZoneInfo)Zone.SelectedItem ?? TimeZoneInfo.Local;
     AddSection.IsExpanded = false;
     await _window.Do($"Adding {account.Name}...", _ =>
     {
-      _control.Add(account, child, device, timeZone);
+      _control.Add(account, device, usesEverything, timeZone);
       return Task.CompletedTask;
     }, $"{account.Name} is added. Its rules are read now, and are disabled until you enable them.");
   }

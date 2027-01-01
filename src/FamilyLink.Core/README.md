@@ -18,7 +18,9 @@ What decides, from strongest to weakest:
 3. A grace period that has ended.
 4. A parent's lock.
 5. Bonus time that is still running.
-6. A running bedtime or school time, unless a parent unlocked the device during it.
-7. A daily limit that has been reached, unless a parent unlocked the device afterwards.
+6. A running bedtime or school time, unless a parent unlocked it during that.
+7. A daily limit that has been reached, unless a parent unlocked it afterwards.
+
+It does not matter to all of this whether a rule or a lock comes from Family Link or was set on the PC.
 
 A schedule belongs to the day it starts on, and may run past midnight. The daily limit starts again at the reset time, which need not be midnight. For one date, there can be another limit than the weekly one, or none. How much time was used has to be counted by whoever asks.

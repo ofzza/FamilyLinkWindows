@@ -33,6 +33,12 @@ internal interface IInstalledProgram
   /// <summary>What applies to each account now, as the decider sees it, and how both services are doing.</summary>
   IReadOnlyList<string> Describe(Settings settings);
 
+  /// <summary>What applies to one account now, in one line.</summary>
+  string Describe(Settings settings, Assignment assignment);
+
+  /// <returns>What Family Link said last about the device that the account follows, or <see langword="null"/> when it was never read.</returns>
+  ScreenTimeRules? FindLastRules(Assignment assignment);
+
   /// <summary>What applies to the account now, or would if its rules were enabled.</summary>
   ChildState FindState(Settings settings, Assignment assignment);
 
@@ -72,9 +78,12 @@ internal sealed class InstalledReader(DataDirectory data, IReaderService service
   private DateTimeOffset? _outdated;
 
   /// <summary>In one line, how the reader is doing.</summary>
-  /// <param name="timeZone">The one that everything else is shown in, which may not be the one of Windows.</param>
-  public string Status(TimeZoneInfo timeZone)
+  public string Status(Settings settings)
   {
+    if (!settings.UseFamilyLink)
+    {
+      return "Family Link is not used.";
+    }
     if (!service.IsRunning)
     {
       return "The reader is not running. The event log of Windows may say why.";
@@ -83,23 +92,24 @@ internal sealed class InstalledReader(DataDirectory data, IReaderService service
     {
       return "The reader is running, and has not reported yet.";
     }
-    var at = TimeZoneInfo.ConvertTime(last.At, timeZone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+    // The time zone of everything else that is shown, which may not be the one of Windows.
+    var at = TimeZoneInfo.ConvertTime(last.At, settings.FindTimeZone() ?? TimeZoneInfo.Utc).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
     return last.AllFailures.FirstOrDefault() is { } failure ? $"The last read at {at} failed. {failure.Advice}" : $"The last read at {at} worked.";
   }
 
   public IReadOnlyList<string> Describe(Settings settings)
   {
-    var now = time.GetUtcNow();
-    var timeZone = settings.FindTimeZone()!;
-    var decisions = Decisions(settings);
-    var report = _lastRules.TryRead();
     return
     [
-      .. settings.Assignments.Select(a => $"Now for {a.Account.Name}: {Decide(decisions, a, report, now).Text}"),
-      Status(timeZone),
+      .. settings.Assignments.Select(a => $"Now for {a.Account.Name}: {Describe(settings, a)}"),
+      Status(settings),
       service.IsDeciderRunning ? "The decider is running." : "The decider is not running. Use --start, or --install when the program is from before it existed.",
     ];
   }
+
+  public string Describe(Settings settings, Assignment assignment) => Decide(Decisions(settings), assignment, _lastRules.TryRead(), time.GetUtcNow()).Text;
+
+  public ScreenTimeRules? FindLastRules(Assignment assignment) => _lastRules.TryRead()?.FindKnown(assignment)?.Rules;
 
   public ChildState FindState(Settings settings, Assignment assignment) =>
     Decide(Decisions(settings), assignment with { Enabled = true }, _lastRules.TryRead(), time.GetUtcNow()).State;
@@ -109,7 +119,7 @@ internal sealed class InstalledReader(DataDirectory data, IReaderService service
   public ScreenTimeUsage FindUsage(Assignment assignment, DateOnly day) => _decider.Find(assignment.Account.Id, day);
 
   private Decision Decide(Decisions decisions, Assignment assignment, RulesReport? report, DateTimeOffset now) => decisions.Decide(assignment, report, now,
-    report?.FindKnown(assignment) is { } known ? FindUsage(assignment, decisions.FindLimit(assignment, known, now).Day) : null);
+    decisions.FindLimit(assignment, report?.FindKnown(assignment), now) is var (day, _) ? FindUsage(assignment, day) : null);
 
   public DateTimeOffset? FindGraceEnd(Settings settings)
   {
@@ -129,7 +139,9 @@ internal sealed class InstalledReader(DataDirectory data, IReaderService service
     // Right after a start, there is only an old report, which says nothing.
     var isWaiting = report is null || report.At == _outdated;
     var state = ParentStates.Create(settings, report, !isWaiting && decisions.IsSilent(report, now), timeZone, a => Decide(decisions, a, report, now).State);
-    return !service.IsRunning ? state with { Problem = NotRunning } : isWaiting ? state with { ReadAt = null, Problem = null } : state;
+    return !settings.UseFamilyLink ? state
+      : !service.IsRunning ? state with { Problem = NotRunning with { NeedsParent = settings.TakesFromFamilyLink } }
+      : isWaiting ? state with { ReadAt = null, Problem = null } : state;
   }
 
   private static ReadingProblem NotRunning { get; } = new("The reader is not running. The event log of Windows may say why.", NeedsParent: true, NeedsSignIn: false);
@@ -219,13 +231,10 @@ internal sealed class InstalledReader(DataDirectory data, IReaderService service
         var password = ReaderAccount.NewPassword();
         user.SetPassword(password);
         service.SetPassword(password);
-        foreach (var browser in Enum.GetValues<BrowserKind>())
-        {
-          DataDirectory.DeleteDirectory(data.BrowserProfile(browser));
-        }
-        // The next account may have other children.
-        _family.Delete();
+        ForgetSignIn();
         await service.SignInAsync(password, cancelled.Token);
+        // Before the reader starts again, as it would rest otherwise.
+        ChangeForDecider(s => s with { UseFamilyLink = true });
       }
       finally
       {
@@ -247,6 +256,39 @@ internal sealed class InstalledReader(DataDirectory data, IReaderService service
     {
       throw new FamilyLinkException(ReadProblem.BrowserFailed, $"Signing in did not work: {e.Message}", e);
     }
+  }
+
+  /// <summary>Deletes the Google sign-in. Nothing may come from Family Link any more, as the reader rests afterwards.</summary>
+  /// <exception cref="SettingsException">It could not be deleted.</exception>
+  public void SignOut()
+  {
+    try
+    {
+      service.Stop();
+      if (user.Find() is { IsOurs: true } found)
+      {
+        user.EndProcesses(found.Id);
+      }
+      ForgetSignIn();
+    }
+    catch (Exception e) when (e is not SettingsException)
+    {
+      throw new SettingsException($"The Google sign-in could not be deleted: {e.Message}", e);
+    }
+    finally
+    {
+      Restart();
+    }
+  }
+
+  private void ForgetSignIn()
+  {
+    foreach (var browser in Enum.GetValues<BrowserKind>())
+    {
+      DataDirectory.DeleteDirectory(data.BrowserProfile(browser));
+    }
+    // The next account may have other children.
+    _family.Delete();
   }
 
   public ValueTask DisposeAsync() => ValueTask.CompletedTask;

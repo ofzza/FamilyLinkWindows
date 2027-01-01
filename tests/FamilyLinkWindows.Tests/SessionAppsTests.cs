@@ -158,7 +158,7 @@ public sealed class SessionAppsTests
   [Fact]
   public void WhatApplies_IsTranslatedForTheChild()
   {
-    var settings = new Settings { TimeZone = Zagreb.Id, Assignments = [AnasPhone], GracePeriod = new() { NeedsParentHours = 2 } };
+    var settings = new Settings { TimeZone = Zagreb.Id, UseFamilyLink = true, Assignments = [AnasPhone], GracePeriod = new() { NeedsParentHours = 2 } };
     ChildState Decide(KnownRules known, DateTimeOffset now) => new Decisions(settings, Zagreb, now, canLock: true).Decide(AnasPhone, known, null, now).State;
 
     Assert.Equal(new(true, At(21, 30), LockReason.Bedtime, null, null), Decide(new(Weekly, At(18)), At(18)));

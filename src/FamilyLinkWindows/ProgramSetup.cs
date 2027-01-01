@@ -20,7 +20,7 @@ internal static class ProgramSetup
     return ServiceProgram.RunAsync(args, Installation.Define((name, builder, service) => Configure(name, builder, service, args)) with
     {
       ArgumentsHelp = """
-          --setup    Sign in to Google, and choose which child and device this PC follows
+          --setup    Choose the Windows account of a child and its rules, or a device to follow in Family Link
 
         Without an argument, it reads the rules and shows what the PC would do. It locks nothing.
         Once it is installed, --setup is for the installed program, and needs administrator rights.
@@ -122,8 +122,7 @@ internal static class ProgramSetup
         try
         {
           var settings = Settings.Load(data.SettingsFile);
-          await using var reader = CreateReader(settings, data);
-          await new ReaderLoop(settings, reader, new(data.LastRulesFile), new(data.FamilyFile), log).RunAsync(TimeProvider.System, stoppingToken);
+          await ReaderLoop.RunAsync(settings, () => CreateReader(settings, data), new(data.LastRulesFile), new(data.FamilyFile), log, TimeProvider.System, stoppingToken);
         }
         catch (SettingsException e)
         {

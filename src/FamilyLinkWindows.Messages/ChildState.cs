@@ -6,7 +6,7 @@ namespace FamilyLinkWindows.Messages;
 /// <summary>Why the PC is locked, or will be.</summary>
 public enum LockReason
 {
-  /// <summary>A parent has locked it in Family Link.</summary>
+  /// <summary>A parent has locked it, on the PC or in Family Link.</summary>
   Parent,
   Bedtime,
   SchoolTime,

@@ -109,21 +109,25 @@ internal sealed class ParentControl(DataDirectory data, InstalledReader reader, 
     Change(accountId, a => a with { Enabled = isEnabled });
   }
 
-  public void SetEnforcement(string accountId, Func<Enforcement, Enforcement> change) => Change(accountId, a => a with { Enforce = change(a.Enforce) });
-
   /// <summary>A standard account is safer, as an administrator can remove the program.</summary>
   public static Objection? FindObjectionToAdd(WindowsAccount account) => account.IsAdministrator
     ? new(IsRefused: false, $"{account.Name} is an administrator, so the child can remove this program or switch it off. A standard account is safer. Windows can change it under Settings > Accounts > Other users.\n\nUse it anyway?")
     : null;
 
   /// <summary>Adds an account, with its rules disabled. The reader starts again, which can take a while.</summary>
-  /// <param name="timeZone">The time zone of the hours in Family Link, which a parent has to confirm once.</param>
-  public void Add(WindowsAccount account, Child child, Device device, TimeZoneInfo timeZone) => reader.Change(s => s.Add(
-    new(new(account.Id, account.Name), new(child.Id, child.Name), new(device.Id, device.Name))) with { TimeZone = timeZone.Id });
+  /// <param name="account">The account of the child.</param>
+  /// <param name="device">The device to follow.</param>
+  /// <param name="usesEverything">Whether every rule comes from there. Otherwise, all of them are set on the PC.</param>
+  /// <param name="timeZone">The time zone of the hours, which a parent has to confirm once.</param>
+  public void Add(WindowsAccount account, Followed device, bool usesEverything, TimeZoneInfo timeZone) => reader.Change(s =>
+    s.Add(RuleChanges.Follow(new(new(account.Id, account.Name)), device, usesEverything)) with { TimeZone = timeZone.Id });
+
+  /// <returns>What to ask before an account follows a device, or <see langword="null"/> when it takes something from Family Link already.</returns>
+  public Objection? FindQuestionToFollow(string accountId) =>
+    Load().Find(accountId) is { TakesFromFamilyLink: false } assignment ? new(IsRefused: false, RuleChanges.UseEverythingQuestion(assignment.Account.Name)) : null;
 
   /// <inheritdoc cref="Add"/>
-  public void Follow(string accountId, Child child, Device device) => reader.Change(s =>
-    s.With(accountId, a => a with { Child = new(child.Id, child.Name), FollowedDevice = new(device.Id, device.Name) }));
+  public void Follow(string accountId, Followed device, bool usesEverything) => reader.Change(s => s.With(accountId, a => RuleChanges.Follow(a, device, usesEverything)));
 
   public void Remove(string accountId) => reader.Change(s => s.Remove(accountId));
 
@@ -143,7 +147,7 @@ internal sealed class ParentControl(DataDirectory data, InstalledReader reader, 
   public void Save(SettingsForm form)
   {
     // The hours in the last known rules belong to a time zone, so only this needs another read.
-    if (form.ApplyTo(Load()).TimeZone != Load().TimeZone)
+    if (Load().UseFamilyLink && form.ApplyTo(Load()).TimeZone != Load().TimeZone)
     {
       reader.Change(form.ApplyTo);
     }

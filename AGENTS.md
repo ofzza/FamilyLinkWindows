@@ -30,7 +30,7 @@ Any C# sample added to a README must compile against the current API. Check it i
 
 ## Project
 
-Applies a child's Google Family Link screen-time rules to a Windows PC, by following one of the child's Family Link devices. See [README.md](./README.md). It is MIT licensed, is not published anywhere yet, and targets `net10.0` (`net10.0-windows` where Windows is needed), built with the .NET 10 SDK.
+Limits a child's screen time on a Windows PC, with rules that are set on the PC or come from one of the child's devices in Google Family Link. See [README.md](./README.md). It is MIT licensed, is not published anywhere yet, and targets `net10.0` (`net10.0-windows` where Windows is needed), built with the .NET 10 SDK.
 
 Template: dotnet from ofzza/.templates @ v0.1.0-alpha.3
 
@@ -123,6 +123,9 @@ There is no `.editorconfig` in this repository. Follow the surrounding code.
 - **What a parent can do belongs into `FamilyLinkWindows.Management`,** and not into `Setup.cs` or a window, as `--setup` and the parent's app have to offer and refuse the same.
 - **Change settings only with `Settings.Change` or `InstalledReader`,** which read the file again first. The window for changes can be open for hours, and would otherwise undo what `--setup` or another parent has changed since.
 - **The parent's app without approval can only read.** Its pipe allows nothing else, and the decider must never read from it. Changes only happen in the window that Windows has approved.
+- **Only `RuleSources` knows where a rule comes from.** Everything after it gets one `ScreenTimeRules`. So never ask for a source when deciding, locking or counting, and never read rules from `KnownRules` of the reader without it.
+- **Family Link is optional,** and no text, problem or question about it may reach a parent who does not use it. Ask `Settings.UseFamilyLink` and `Assignment.TakesFromFamilyLink`. Without the first, the reader must not start a browser.
+- **The words of a week are also the form in `settings.json`,** so `WeekText` has to go on reading everything that it has ever written.
 - **Who is at the PC is `SessionUser`, and not who runs the program,** as a parent with a standard account approves with the password of an administrator.
 - **`Notifications.cs` and `TrayIcon.cs` of the child's app are also compiled into the parent's app.** To look at the windows of that one, start it with `--check <folder>`, which draws them into pictures.
 - **The installer only runs `--install` and `--uninstall`.** Whatever installing needs belongs into the program, so that both ways do the same. Only getting .NET is its own, as the program does not start without it.
@@ -133,7 +136,7 @@ There is no `.editorconfig` in this repository. Follow the surrounding code.
 - **A published release can never be changed,** as releases are immutable on GitHub. Never push a tag or publish a draft without the user's yes for that version.
 - **`ChildAppNames.NotificationId` and `ParentAppNames.NotificationId` must not change,** as Windows keeps for it whether an account allows urgent notifications.
 - **No test may lock a session,** as that would disconnect whoever runs it. Tests use a stand-in for `IWindowsSessions`, and only list the real sessions.
-- **`--setup` has to work without Family Link and without the reader,** as that is when a parent has to give extra time, or keep the last known rules for longer. So neither may start the reader again: use `ChangeForDecider`.
+- **`--setup` has to work without Family Link and without the reader,** as many a parent uses neither, and the others have to give extra time or keep the last known rules for longer just then. So only what the reader has to know may start it again, and everything else uses `ChangeForDecider`. The browser is only opened when something has to be read.
 - **Extra time is not bonus time.** Bonus time comes from Family Link and does not count as used time. Extra time is given on the PC, only puts off the lock, and counts. It stays in the settings after its end, so always ask `KnownRules.ExtraEnds`.
 - **While the rules are disabled, the used time is not known.** It is not counted then, so anything about the daily limit must not look as if it could be reached.
 - **App usage arrives late.** Settings and locks show up within seconds, but per-app usage has been seen to lag by about 40 minutes.

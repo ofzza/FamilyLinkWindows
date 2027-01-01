@@ -14,11 +14,12 @@ public sealed class DeciderTests : IDisposable
     public override DateTimeOffset GetUtcNow() => Now;
   }
 
+  private const string NeverRead = "allowed, and nothing is planned. What comes from Family Link does not apply yet, as it was never read.";
   private const string OneDay = "They apply until Saturday 21:05, then it would lock.";
   private readonly string _directory = Directory.CreateTempSubdirectory("FamilyLinkWindowsTests-").FullName;
   private readonly FakeReader _reader = new();
   private readonly DataDirectory _data;
-  private Settings _settings = new() { TimeZone = Zagreb.Id, Assignments = [AnasPhone] };
+  private Settings _settings = new() { TimeZone = Zagreb.Id, UseFamilyLink = true, Assignments = [AnasPhone] };
 
   /// <summary>When the reader does not run at all.</summary>
   private Func<DateTimeOffset, bool> _isStopped = _ => false;
@@ -112,7 +113,7 @@ public sealed class DeciderTests : IDisposable
 
     Assert.Equal(
       [
-        "18:00 kid: nothing is restricted, as the rules were never read. Something has changed.",
+        $"18:00 kid: {NeverRead} Something has changed.",
         "18:00 ivo: allowed, and nothing is planned.",
       ], await Run(At(18), At(18)));
   }
@@ -127,16 +128,17 @@ public sealed class DeciderTests : IDisposable
       // Switches school time on by itself.
       ScheduleChanges = [new(ScheduleKind.SchoolTime, new(2026, 12, 25), true, new(17, 0), new(20, 0))],
     };
-    async Task<string> With(Enforcement enforce)
+    async Task<string> With(Assignment assignment)
     {
-      _settings = _settings with { Assignments = [AnasPhone with { Enforce = enforce }] };
+      _settings = _settings with { Assignments = [assignment] };
       return Assert.Single(await Run(At(18), At(18)))["18:00 kid: ".Length..];
     }
+    var quiet = AnasPhone.WithSource(RuleKind.DailyLimit, Source.Off) with { FamilyLinkActions = false };
 
-    Assert.Equal("would lock: locked by a parent, until a parent unlocks it. Daily limit of 60 minutes, which only the installed program applies.", await With(new()));
-    Assert.Equal("allowed until 21:30, then bedtime until 07:00.", await With(new() { ParentLock = false, DailyLimit = false }));
-    Assert.Equal("allowed, and nothing is planned.", await With(new() { ParentLock = false, DailyLimit = false, Bedtime = false }));
-    Assert.Equal("would lock: school time until 20:00.", await With(new() { ParentLock = false, DailyLimit = false, SchoolTime = true }));
+    Assert.Equal("would lock: locked by a parent, until a parent unlocks it. Daily limit of 60 minutes, which only the installed program applies.", await With(AnasPhone));
+    Assert.Equal("allowed until 21:30, then bedtime until 07:00.", await With(quiet));
+    Assert.Equal("allowed, and nothing is planned.", await With(quiet.WithSource(RuleKind.Bedtime, Source.Off) with { FamilyLinkActions = true, ParentAction = new ParentAction.Unlock(At(13)) }));
+    Assert.Equal("would lock: school time until 20:00.", await With(quiet.WithSource(RuleKind.SchoolTime, Source.FamilyLink)));
   }
 
   [Fact]
@@ -211,7 +213,7 @@ public sealed class DeciderTests : IDisposable
     _settings = _settings with { GracePeriod = new() { OfflineHours = 0, NeedsParentHours = 0 } };
     FailBetween(At(0), At(0, day: 28));
 
-    Assert.Equal(["21:00 kid: nothing is restricted, as the rules were never read. It does not work."], await Run(At(21), At(23)));
+    Assert.Equal([$"21:00 kid: {NeverRead} It does not work."], await Run(At(21), At(23)));
   }
 
   [Fact]
@@ -317,7 +319,7 @@ public sealed class DeciderTests : IDisposable
     var lines = await Run(At(22), At(22, 1));
 
     Assert.Contains("cannot be used", lines[0], StringComparison.Ordinal);
-    Assert.StartsWith("22:00 kid: nothing is restricted", lines[1], StringComparison.Ordinal);
+    Assert.StartsWith($"22:00 kid: {NeverRead}", lines[1], StringComparison.Ordinal);
     Assert.Equal("22:01 kid: would lock: bedtime until 07:00.", lines[^1]);
   }
 
@@ -332,12 +334,53 @@ public sealed class DeciderTests : IDisposable
       }
       else if (now == At(22, 2))
       {
-        (_settings with { Assignments = [AnasPhone with { Enforce = new() { Bedtime = false } }] }).Save(_data.SettingsFile);
+        (_settings with { Assignments = [AnasPhone.WithSource(RuleKind.Bedtime, Source.Off)] }).Save(_data.SettingsFile);
       }
     });
 
     Assert.Equal("22:00 kid: would lock: bedtime until 07:00.", lines[0]);
     Assert.Contains("cannot be used", lines[1], StringComparison.Ordinal);
     Assert.Equal(["22:02 kid: allowed, and nothing is planned."], lines[2..]);
+  }
+
+  /// <summary>The reader rests then, and what it has left before must not matter either.</summary>
+  [Fact]
+  public async Task WithoutFamilyLink_TheRulesOfThePCApply_AndNoReaderIsMissed()
+  {
+    _settings = new() { TimeZone = Zagreb.Id, Assignments = [OnPc.WithSource(RuleKind.DailyLimit, Source.Off)], GracePeriod = new() { OfflineHours = 0, NeedsParentHours = 0 } };
+    _isStopped = _ => true;
+
+    Assert.Equal(
+      [
+        "21:00 kid: allowed until 21:30, then bedtime until 07:00.",
+        "21:30 kid: would lock: bedtime until 07:00.",
+        "07:00 kid: allowed until 21:30, then bedtime until 07:00.",
+      ], await Run(At(21), At(8, day: 26)));
+    Assert.DoesNotContain(_log.Lines, l => l.Level >= LogLevel.Warning);
+  }
+
+  /// <summary>Otherwise a parent would have to wait for Google before bedtime applies.</summary>
+  [Fact]
+  public async Task BeforeTheFirstRead_WhatIsSetOnThePCAppliesAlready()
+  {
+    _settings = _settings with { Assignments = [OnPc.WithSource(RuleKind.DailyLimit, Source.FamilyLink) with { Follows = AnasPhone.Follows }] };
+    FailBetween(At(0), At(0, day: 28), ReadProblem.SignedOut);
+
+    var lines = await Run(At(22), At(22, 1));
+
+    Assert.Equal("22:00 kid: would lock: bedtime until 07:00. What comes from Family Link does not apply yet, as it was never read. It does not work. Sign in with --setup.", Assert.Single(lines));
+  }
+
+  /// <summary>A child could otherwise unplug the network to get rid of what comes from Family Link.</summary>
+  [Fact]
+  public async Task OneRuleFromFamilyLink_IsEnoughForAGracePeriod()
+  {
+    _settings = _settings with { GracePeriod = new() { OfflineHours = 1 }, Assignments = [OnPc.WithSource(RuleKind.DailyLimit, Source.FamilyLink) with { Follows = AnasPhone.Follows }, IvosPhone with { Follows = null, FamilyLinkActions = false, Bedtime = new(), DailyLimit = new() }] };
+    FailBetween(At(18, 5), At(0, day: 28));
+
+    var lines = await Run(At(18), At(19, 6));
+
+    Assert.StartsWith("19:05 kid: would lock: locked until the rules can be read again.", lines[^1], StringComparison.Ordinal);
+    Assert.Equal("18:00 ivo: allowed, and nothing is planned.", Assert.Single(lines, l => l.Contains(" ivo: ", StringComparison.Ordinal)));
   }
 }

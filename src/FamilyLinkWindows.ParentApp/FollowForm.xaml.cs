@@ -22,7 +22,7 @@ internal sealed partial class FollowForm : UserControl
     };
   }
 
-  public (Child Child, Device Device)? Chosen => Child.SelectedItem is Choice { Child: var child } && Device.SelectedItem is Device device ? (child, device) : null;
+  public Followed? Chosen => Child.SelectedItem is Choice { Child: var child } && Device.SelectedItem is Device device ? new(new(child.Id, child.Name), new(device.Id, device.Name)) : null;
 
   /// <param name="children">The children to choose from.</param>
   /// <param name="current">What is chosen now, if anything.</param>
@@ -30,10 +30,10 @@ internal sealed partial class FollowForm : UserControl
   {
     var choices = children.Select(c => new Choice(c)).ToList();
     Child.ItemsSource = choices;
-    Child.SelectedItem = choices.Find(c => c.Child.Id == current?.Child.Id) ?? (choices.Count == 1 ? choices[0] : null);
-    if (current is not null)
+    Child.SelectedItem = choices.Find(c => c.Child.Id == current?.Follows?.Child.Id) ?? (choices.Count == 1 ? choices[0] : null);
+    if (current?.Follows is { } follows)
     {
-      Device.SelectedItem = (Child.SelectedItem as Choice)?.Child.Devices.FirstOrDefault(d => d.Id == current.FollowedDevice.Id);
+      Device.SelectedItem = (Child.SelectedItem as Choice)?.Child.Devices.FirstOrDefault(d => d.Id == follows.Device.Id);
     }
   }
 }

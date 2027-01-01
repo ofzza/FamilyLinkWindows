@@ -13,6 +13,7 @@ It has two halves, which are two processes:
 | `--manage <page> [account]` | Opens the window for changes, at the page `children`, `settings` or `google`, and there at the account with this security identifier. Needs administrator rights                                  |
 | `--check [folder]`          | Creates everything for an invented family without showing it, and ends. With a folder, it draws every window into a picture there, in both themes. Only for the tests, and to look at the windows |
 
+- **Where the rules come from**, and what is set on the PC, can only be changed in `--setup` so far. Following a device asks the same question as there.
 - **One window for changes** is enough for each session. While it is open, a click on the icon leads to it.
 - **Whatever takes longer** runs next to the window, such as starting the reader again. Nothing else can be changed meanwhile. Closing the window during a sign-in ends the sign-in first, so that the reader runs again.
 - **When nobody has the app any more**, the page for the children says so, and leads to where that is chosen. This happens when a parent installs the program from the account of a child, and then adds that account.

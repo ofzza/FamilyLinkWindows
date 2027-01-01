@@ -5,7 +5,7 @@ namespace FamilyLinkWindows;
 
 /// <summary>What the decider has to remember about one Windows account.</summary>
 /// <param name="AccountId">The security identifier.</param>
-/// <param name="Day">The day that the used time belongs to. It begins at the hour that Family Link names.</param>
+/// <param name="Day">The day that the used time belongs to. It begins at the hour that the settings or Family Link name.</param>
 /// <param name="UsedSeconds">How long the account was in use since then.</param>
 /// <param name="LimitReachedAt">When that was as much as the daily limit, as a parent can only lift one that was reached.</param>
 /// <param name="IsWelcomed">Whether the child's app was started there before, which shows a first notification then.</param>

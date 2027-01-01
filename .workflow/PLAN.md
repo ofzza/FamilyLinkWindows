@@ -973,8 +973,8 @@ Until step 7.2, all time counts while the session is unlocked and in use.
 
 | Step | What                                                                                                        | State |
 | ---- | ----------------------------------------------------------------------------------------------------------- | ----- |
-| 10.1 | [The rules and `--setup`](#step-101-the-rules-and---setup): where each rule comes from, and locking now     | Next  |
-| 10.2 | [The week in the parent's app](#step-102-the-week-in-the-parents-app), and adding an account without Google | Open  |
+| 10.1 | [The rules and `--setup`](#step-101-the-rules-and---setup): where each rule comes from, and locking now     | Built |
+| 10.2 | [The week in the parent's app](#step-102-the-week-in-the-parents-app), and adding an account without Google | Next  |
 
 The first public version comes after this part. It is a new version, as `v0.1.0` stays a hidden draft.
 
@@ -989,7 +989,7 @@ The first public version comes after this part. It is a new version, as `v0.1.0`
 
 ### Step 10.1: the rules and `--setup`
 
-**Status:** approved on 2027-01-01, and being built.
+**Status:** approved and built on 2027-01-01. The try in the virtual machine follows after step 10.2, for both.
 
 **Goal:** the decider applies rules that come from the PC, from Family Link, or partly from both, and `--setup` can change everything about them.
 
@@ -1010,6 +1010,16 @@ The first public version comes after this part. It is a new version, as `v0.1.0`
 - **Old settings are not converted,** as nothing is public yet. They are refused with a message that names what to do.
 - **In between,** the parent's app only loses its four boxes for the restrictions, which step 10.2 replaces.
 - **No new packages.**
+
+**Decided while building**
+
+- **A week is kept in `settings.json` in the same words** that a parent types, such as `"onPc": "mon-fri 21:00-07:00"`. Rejected: a list with seven entries, which nobody can change by hand.
+- **Choosing "on this PC" for a rule switches it on,** also when it was off in Family Link, as the parent has chosen it just then. Only ending to follow a device keeps it off.
+- **A lock that counts stays** when an account stops following a device, and so does an unlock or bonus time that runs. Otherwise, ending the use of Family Link would unlock the PC.
+- **Ending the use of Family Link** deletes the sign-ins of both browsers, and whatever is known about the family.
+- **A change that would lock the account right now** asks first, as enabling the rules does already.
+- **Without a connection or a browser,** `--setup` goes on. It ended before, except when somebody was set up already.
+- **A problem with reading** is still shown when an account follows a device but takes nothing from there. It just calls nobody.
 
 **Limits**
 

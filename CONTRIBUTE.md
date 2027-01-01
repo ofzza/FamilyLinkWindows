@@ -57,7 +57,7 @@ Terms used across code, comments and documentation. Use them as defined here. A 
 | Decider         | The service that decides what the PC does, with full rights                                                                           |
 | Dry run         | Running by hand, or with the rules disabled: nothing is locked, and it only shows what would happen                                   |
 | Extra time      | Time that a parent gives on the PC, in which nothing locks the account until it ends                                                  |
-| Followed device | The child's Family Link device whose rules the PC applies                                                                             |
+| Followed device | The child's Family Link device whose rules the PC can apply                                                                           |
 | Grace period    | How long the last known rules keep applying when they cannot be read                                                                  |
 | Installer       | The program with windows that runs `--install` and `--uninstall`                                                                      |
 | Lock            | Keeping a Windows account out of its session, by disconnecting it whenever it is in use                                               |

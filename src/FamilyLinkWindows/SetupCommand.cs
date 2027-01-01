@@ -24,9 +24,24 @@ internal static class SetupCommand
   private static async Task<bool> RunByHandAsync()
   {
     using var data = DataDirectory.Open(DataDirectory.ByHand);
-    var settings = Settings.Load(data.SettingsFile);
-    await using var reader = ProgramSetup.CreateReader(settings, data);
-    return await AskAsync(settings, reader, change => Settings.Change(data.SettingsFile, change));
+    return await AskAsync(Settings.Load(data.SettingsFile), settings => ProgramSetup.CreateReader(settings, data), change => Settings.Change(data.SettingsFile, change), () => SignOut(data));
+  }
+
+  /// <summary>The installed program does this in its own way, as the sign-in belongs to another user there.</summary>
+  private static void SignOut(DataDirectory data)
+  {
+    try
+    {
+      foreach (var browser in Enum.GetValues<BrowserKind>())
+      {
+        DataDirectory.DeleteDirectory(data.BrowserProfile(browser));
+      }
+      new FamilyFile(data.FamilyFile).Delete();
+    }
+    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+    {
+      throw new SettingsException($"The Google sign-in could not be deleted: {e.Message}", e);
+    }
   }
 
   private static async Task<bool> RunInstalledAsync()
@@ -47,15 +62,15 @@ internal static class SetupCommand
     {
       Console.WriteLine(problem);
     }
-    return await AskAsync(settings, reader, reader.Change, reader);
+    return await AskAsync(settings, _ => reader, reader.Change, reader.SignOut, reader);
   }
 
-  private static async Task<bool> AskAsync(Settings settings, IFamilyLinkReader reader, Func<Func<Settings, Settings>, Settings> change, IInstalledProgram? installed = null)
+  private static async Task<bool> AskAsync(Settings settings, Func<Settings, IFamilyLinkReader> open, Func<Func<Settings, Settings>, Settings> change, Action signOut, IInstalledProgram? installed = null)
   {
     // Windows shows nothing of what runs in session 0, which is also where SSH puts its commands.
     using var process = Process.GetCurrentProcess();
-    var setup = new Setup(reader, new WindowsAccounts(), change, process.SessionId != 0,
-      TimeProvider.System, TimeZoneInfo.Local, TimeZoneInfo.GetSystemTimeZones(), Console.In, Console.Out, installed, SessionUser.FindId());
+    var pc = new ThisPc(process.SessionId != 0, TimeZoneInfo.Local, TimeZoneInfo.GetSystemTimeZones(), [.. Enum.GetValues<BrowserKind>().Where(b => Browser.Find(b) is not null)], SessionUser.FindId());
+    var setup = new Setup(open, new WindowsAccounts(), change, signOut, pc, TimeProvider.System, new(Console.In, Console.Out), installed);
     return await setup.RunAsync(settings, CancellationToken.None);
   }
 }

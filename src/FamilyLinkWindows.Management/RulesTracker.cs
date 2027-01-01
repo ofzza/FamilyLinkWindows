@@ -23,7 +23,7 @@ internal sealed record ReadFailure(ReadProblem? Problem, string Message)
 }
 
 /// <summary>
-/// Reads the rules of every assignment, and keeps the last known ones when that fails. Used by the reader, and by
+/// Reads the rules of every device that an account follows, and keeps the last known ones when that fails. Used by the reader, and by
 /// <c>--setup</c> to show what a change does.
 /// </summary>
 /// <param name="settings">Whom to follow.</param>
@@ -45,14 +45,14 @@ internal sealed class RulesTracker(Settings settings, IFamilyLinkReader reader, 
   public async Task ReadAsync(DateTimeOffset now, CancellationToken cancellationToken)
   {
     _failures.Clear();
-    foreach (var child in settings.Assignments.GroupBy(a => a.Child.Id, StringComparer.Ordinal))
+    foreach (var child in settings.Assignments.Where(a => a.Follows is not null).GroupBy(a => a.Follows!.Child.Id, StringComparer.Ordinal))
     {
       try
       {
         var devices = await reader.ReadRulesAsync(child.Key, now, timeZone, cancellationToken);
         foreach (var assignment in child)
         {
-          if (devices.TryGetValue(assignment.FollowedDevice.Id, out var rules))
+          if (devices.TryGetValue(assignment.Follows!.Device.Id, out var rules))
           {
             Known[assignment] = new(rules, now);
           }
